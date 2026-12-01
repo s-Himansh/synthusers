@@ -23,6 +23,7 @@ import (
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/security"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
 
@@ -170,37 +171,49 @@ func (c *Checker) CheckURL(ctx context.Context, t *synthusers.Target, pageURL st
 	tctx, tcancel := context.WithTimeout(tab, c.opts.Timeout)
 	defer tcancel()
 
-	// Subscribe before acting so no message is lost.
-	messages := chromedp.Console(tctx)
+	// Subscribe before acting so no message is lost, and read concurrently:
+	// cancelling the context frees chromedp's queue, so a drain after cancel
+	// sees nothing.
+	msgCtx, stopMsgs := context.WithCancel(tctx)
+	defer stopMsgs()
+	messages := chromedp.Console(msgCtx)
+	var out []synthusers.Finding
+	var msgErr error
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		for msg, merr := range messages {
+			if merr != nil {
+				if !errors.Is(merr, context.Canceled) {
+					msgErr = merr
+				}
+				return // normal end: subscription stopped
+			}
+			if f, ok := findingFor(msg, pageURL); ok {
+				out = append(out, f)
+				if len(out) >= c.opts.MaxErrors {
+					return
+				}
+			}
+		}
+	}()
 
 	err := chromedp.Do(tctx,
 		setUserAgent(persona.UserAgent),
 		enableDomain(logEnable, cdp.Empty{}),
 		enableDomain(networkEnable, network.EnableParams{}),
+		// Per-tab: other targets sharing this browser keep TLS verification.
+		enableDomain(security.SetIgnoreCertificateErrors, security.SetIgnoreCertificateErrorsParams{Ignore: t.InsecureSkipVerify}),
 		chromedp.Navigate(pageURL),
 		chromedp.Sleep(c.opts.Grace), // grace window for async errors
 	)
+	stopMsgs()
+	<-drained // out and msgErr are safe to read after this
 	if err != nil {
 		return nil, fmt.Errorf("load %s: %w", pageURL, err)
 	}
-
-	// Close the tab, then drain the buffered console messages.
-	tcancel()
-
-	var out []synthusers.Finding
-	for msg, merr := range messages {
-		if merr != nil {
-			if !errors.Is(merr, context.Canceled) {
-				return out, merr
-			}
-			break // normal end: tab closed
-		}
-		if f, ok := findingFor(msg, pageURL); ok {
-			out = append(out, f)
-			if len(out) >= c.opts.MaxErrors {
-				break
-			}
-		}
+	if msgErr != nil {
+		return out, msgErr
 	}
 	if len(out) == 0 {
 		out = append(out, synthusers.Finding{

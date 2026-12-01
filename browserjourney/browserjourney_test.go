@@ -216,3 +216,46 @@ func TestBrowserJourneyMissingSelectorFails(t *testing.T) {
 }
 
 
+
+func TestCSSSelectorQuotesBareAttrValues(t *testing.T) {
+	for in, want := range map[string]string{
+		"form[action=/login]":                       `form[action="/login"]`,
+		"a[href=/logout]":                           `a[href="/logout"]`,
+		"form[action*=/login] input[name=username]": `form[action*="/login"] input[name="username"]`,
+		`input[name="already"]`:                     `input[name="already"]`,
+		"button[disabled]":                          "button[disabled]",
+		"#id.cls":                                   "#id.cls",
+	} {
+		if got := cssSelector(in); got != want {
+			t.Errorf("cssSelector(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestBrowserJourneyInsecureSkipVerifyIsPerTarget(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body>self-signed ok</body></html>`))
+	}))
+	defer srv.Close()
+	j := synthusers.Journey{Name: "tls", Steps: []synthusers.Step{
+		{Goto: "/"},
+		{Expect: &synthusers.ExpectStep{Contains: "self-signed ok"}},
+	}}
+	for _, insecure := range []bool{true, false} {
+		r := newRunner(t)
+		req := &synthusers.RunRequest{
+			Target:   &synthusers.Target{ID: "t", StartURL: srv.URL, InsecureSkipVerify: insecure, Journeys: []synthusers.Journey{j}},
+			Persona:  synthusers.Persona{Name: "test"},
+			Fetch:    newTestFetch(),
+			NoDelays: true,
+			Logger:   slog.Default(),
+		}
+		findings, _, err := r.Run(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if failed := journeyFailed(findings) != nil; failed == insecure {
+			t.Errorf("insecure_skip_verify=%v: journey failed=%v, findings %+v", insecure, failed, findings)
+		}
+	}
+}
