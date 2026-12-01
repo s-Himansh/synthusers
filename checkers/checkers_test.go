@@ -200,6 +200,33 @@ func TestAssetsChecker(t *testing.T) {
 	}
 }
 
+// LinkedIn answers non-browser clients with 999: a bot wall on a live site,
+// not a broken link. Real 5xx stays broken.
+func TestLinkBotWallIsNotBroken(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<html><body><a href="/walled">profile</a> <a href="/down">down</a></body></html>`))
+	})
+	mux.HandleFunc("GET /walled", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(999) })
+	mux.HandleFunc("GET /down", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	f := &fakeFetch{}
+	page, _ := f.FetchPage(context.Background(), srv.URL+"/")
+	for _, fd := range checkPage(t, Assets(AssetsOptions{}), page, f) {
+		if fd.Type != synthusers.TypeBrokenLink {
+			continue
+		}
+		if strings.HasSuffix(fd.URL, "/walled") && !fd.Pass {
+			t.Errorf("999 bot wall reported as broken: %+v", fd)
+		}
+		if strings.HasSuffix(fd.URL, "/down") && (fd.Pass || fd.Severity != synthusers.SevCritical) {
+			t.Errorf("503 must stay a critical broken link: %+v", fd)
+		}
+	}
+}
+
 func TestAssetsCheckerMixedContent(t *testing.T) {
 	// https page referencing an http:// asset.
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -223,6 +223,9 @@ func (c *assetsChecker) probeLink(ctx context.Context, f synthusers.Fetcher, r R
 	}
 
 	switch {
+	case p.Status > 599:
+		// Not an HTTP status but a bot wall (LinkedIn sends 999 to non-browser
+		// clients): the site answered, so the link is not broken.
 	case p.Status == 0:
 		return []Finding{{
 			Type: synthusers.TypeBrokenLink, Severity: sev,
