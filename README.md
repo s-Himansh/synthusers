@@ -123,7 +123,7 @@ targets:
     visitors: 3           # a crowd: 3 personas browse at once, own cookies each
     insecure_skip_verify: false
     assertions: [ { contains: "Add to cart" } ]
-    js: { sample: 3, sample_visitors: 2 }   # 2 of the crowd's visitors JS-sample
+    js: { sample: 3, sample_visitors: 2, always: [/checkout] }  # 2 visitors JS-sample 3 random pages, plus /checkout every time
     journeys:
       - name: login-and-checkout
         steps:

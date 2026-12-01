@@ -301,8 +301,14 @@ func (e *Engine) AddTarget(t Target) error {
 		}
 		t.ID = slugify(t.Name)
 	}
-	if _, err := url.Parse(t.StartURL); err != nil || t.StartURL == "" {
+	base, err := url.Parse(t.StartURL)
+	if err != nil || t.StartURL == "" {
 		return fmt.Errorf("target %q: invalid start_url %q", t.ID, t.StartURL)
+	}
+	for _, p := range t.JS.Always {
+		if u, err := base.Parse(p); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("target %q: js.always entry %q is not a path or http(s) URL", t.ID, p)
+		}
 	}
 	if t.CreatedAt.IsZero() {
 		t.CreatedAt = e.cfg.Now()
@@ -572,10 +578,10 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 		}
 	}
 
-	// Sample a few of the visited pages in a real browser for JS errors.
+	// Load the always-checked pages plus a few visited ones in a real browser.
 	newIssues := e.pipeline(ctx, t, fetcher.runID, findings)
-	if sampleJS && e.jsRunner != nil && e.jsRunner.Healthy() && t.JS.Sample > 0 {
-		for _, u := range sampleURLs(summary.Visited, t.JS.Sample) {
+	if sampleJS && e.jsRunner != nil && (t.JS.Sample > 0 || len(t.JS.Always) > 0) && e.jsRunner.Healthy() {
+		for _, u := range jsURLs(t, summary.Visited) {
 			jsFindings, err := e.jsRunner.CheckURL(ctx, t, u, persona)
 			e.recordJSCheck(t, fetcher.runID, persona.Name, u, jsFindings, err)
 			if err != nil {
@@ -898,6 +904,30 @@ func ioLimit(r io.Reader, max int64) ([]byte, error) {
 }
 
 // sampleURLs picks up to n URLs pseudo-randomly from the visited list.
+// jsURLs returns the pages to load in the browser: every js.always page,
+// then a random js.sample of the visited pages not already among them.
+func jsURLs(t *Target, visited []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	if base, err := url.Parse(t.StartURL); err == nil {
+		for _, p := range t.JS.Always {
+			u, err := base.Parse(p)
+			if err != nil || seen[NormalizeURLKey(u.String())] { // AddTarget rejects unparsable entries
+				continue
+			}
+			seen[NormalizeURLKey(u.String())] = true
+			out = append(out, u.String())
+		}
+	}
+	var rest []string
+	for _, v := range visited {
+		if !seen[NormalizeURLKey(v)] {
+			rest = append(rest, v)
+		}
+	}
+	return append(out, sampleURLs(rest, t.JS.Sample)...)
+}
+
 func sampleURLs(visited []string, n int) []string {
 	if n <= 0 || len(visited) == 0 {
 		return nil

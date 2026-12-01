@@ -54,6 +54,7 @@ func Handler(e *synthusers.Engine) http.Handler {
 			MaxDepth        int                    `json:"max_depth"`
 			JSSample        int                    `json:"js_sample"`
 			JSSampleVisitors int                   `json:"js_sample_visitors"`
+			JSAlways        []string               `json:"js_always"`
 			Visitors        int                    `json:"visitors"`
 			Personas        []string               `json:"personas"`
 			Assertions      []synthusers.Assertion `json:"assertions"`
@@ -85,6 +86,7 @@ func Handler(e *synthusers.Engine) http.Handler {
 		}
 		t.JS.Sample = in.JSSample
 		t.JS.SampleVisitors = in.JSSampleVisitors
+		t.JS.Always = in.JSAlways
 		if err := e.AddTarget(t); err != nil {
 			httpError(w, http.StatusBadRequest, err.Error())
 			return

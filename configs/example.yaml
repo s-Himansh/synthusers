@@ -94,4 +94,5 @@ targets:
   #   interval: 10m
   #   max_pages: 30
   #   js:
-  #     sample: 3
+  #     sample: 3              # random visited pages loaded in Chrome per visit
+  #     always: [/, /checkout]  # plus these on every visit (paths or full URLs)
