@@ -1,9 +1,12 @@
 #!/bin/bash
 # run.sh - Easy startup script for synthusers with browserjourney support
+# Usage: ./run.sh [config]   (default: configs/local.yaml, see configs/example.yaml)
 set -euo pipefail
 cd /mnt/s/workspace/synthusers
-export PATH="/home/thoda-budha/bin:${PATH}"
-export PATH="/home/thoda-budha/chrome/opt/google/chrome:${PATH}:$PATH"
+# Real Chrome install first: a bare copy of the chrome binary (e.g. ~/bin/google-chrome)
+# cannot find its icudtl.dat and fails to start.
+export PATH="/home/thoda-budha/chrome/opt/google/chrome:/home/thoda-budha/bin:${PATH}"
+CONFIG="${1:-configs/local.yaml}"
 
 # Verify Chrome is available
 if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium-browser >/dev/null 2>&1; then
@@ -11,13 +14,14 @@ if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium-browser >
 fi
 
 # Check for config
-if [ ! -f config.yaml ]; then
-    echo "Error: config.yaml not found"
+if [ ! -f "$CONFIG" ]; then
+    echo "Error: $CONFIG not found (cp configs/example.yaml configs/local.yaml, or pass a config path)"
     exit 1
 fi
 
+make build
 echo "Starting synthusersd..."
-./cmd/synthusersd/synthusersd -config config.yaml &
+./bin/synthusersd -config "$CONFIG" &
 DAEMON_PID=$!
 
 echo "Daemon PID: $DAEMON_PID"
