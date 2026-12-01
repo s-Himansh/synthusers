@@ -201,3 +201,85 @@ func TestNormalizeHost(t *testing.T) {
 		t.Fatal("normalizeHost failed")
 	}
 }
+
+// failTransport fails every request whose URL contains the needle; other
+// requests go through normally.
+type failTransport struct {
+	needle string
+	next   http.RoundTripper
+}
+
+func (f *failTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.Contains(r.URL.Path, f.needle) {
+		return nil, fmt.Errorf("connection reset by peer")
+	}
+	return f.next.RoundTrip(r)
+}
+
+func TestExplorerDeadSiteIsReported(t *testing.T) {
+	// Regression: a target whose start URL fails at the transport layer used
+	// to produce zero findings and no error — a dead site was invisible.
+	r := New(Options{})
+	target := &synthusers.Target{ID: "t", StartURL: "http://127.0.0.1:1/"}
+	canned := synthusers.Finding{Type: synthusers.TypeHTTPStatus, Severity: synthusers.SevCritical,
+		URL: target.StartURL, Summary: "site unreachable"}
+	req := newReq(t, target.StartURL, target, []synthusers.Finding{canned})
+	findings, summary, err := r.Run(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Pages != 0 {
+		t.Fatalf("pages = %d, want 0", summary.Pages)
+	}
+	if summary.Error == "" {
+		t.Fatal("summary.Error must be set when the start URL is unreachable")
+	}
+	if len(findings) != 1 || findings[0].Type != synthusers.TypeHTTPStatus ||
+		findings[0].Severity != synthusers.SevCritical {
+		t.Fatalf("want one critical http_status finding, got %+v", findings)
+	}
+}
+
+func TestExplorerTransportFailureCap(t *testing.T) {
+	// The start page is alive but every link leads to a path whose fetch
+	// fails at the transport layer. The dead subtree must surface (via
+	// CheckPage) but only a capped number of times, so a dying site cannot
+	// flood the dashboard with one issue per dead URL.
+	mux := http.NewServeMux()
+	var links strings.Builder
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&links, `<a href="/dead%d">d%d</a>`, i, i)
+	}
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, `<html><body>%s</body></html>`, links.String())
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	canned := synthusers.Finding{Type: synthusers.TypeHTTPStatus, Severity: synthusers.SevCritical,
+		Summary: "site unreachable"}
+	client := &http.Client{Transport: &failTransport{needle: "/dead", next: http.DefaultTransport}}
+	target := &synthusers.Target{ID: "t", StartURL: srv.URL + "/"}
+	req := &synthusers.RunRequest{
+		Target:   target,
+		Persona:  synthusers.Persona{Name: "test"},
+		Fetch:    &stubFetch{client: client},
+		NoDelays: true,
+		Logger:   slog.Default(),
+		CheckPage: func(ctx context.Context, target *synthusers.Target, page *synthusers.FetchedPage, fetch synthusers.Fetcher) []synthusers.Finding {
+			if page.Err != nil {
+				return []synthusers.Finding{canned}
+			}
+			return nil
+		},
+	}
+	r := New(Options{MaxPages: 50, MaxDepth: 3})
+	findings, _, err := r.Run(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(findings); n != 10 { // maxTransportFailures
+		t.Fatalf("findings = %d, want 10 (capped)", n)
+	}
+}

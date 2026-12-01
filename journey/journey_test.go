@@ -321,3 +321,61 @@ func TestCollectFormValues(t *testing.T) {
 		t.Fatalf("textarea = %q", v.Get("bio"))
 	}
 }
+
+// Regression: findings produced by CheckPage during journey steps (broken
+// assets, slow pages, HTTP errors) used to be discarded — journeys only
+// ever reported journey_failed.
+func TestJourneyKeepsPageFindings(t *testing.T) {
+	srv := loginSite(t)
+	defer srv.Close()
+
+	pageFinding := synthusers.Finding{
+		Type: synthusers.TypeBrokenAsset, Severity: synthusers.SevWarning,
+		URL: srv.URL + "/logo.png", Summary: "broken img",
+	}
+	checkPage := func(ctx context.Context, target *synthusers.Target, page *synthusers.FetchedPage, fetch synthusers.Fetcher) []synthusers.Finding {
+		return []synthusers.Finding{pageFinding}
+	}
+	run := func(j synthusers.Journey) []synthusers.Finding {
+		r := New()
+		target := &synthusers.Target{ID: "t", StartURL: srv.URL, Journeys: []synthusers.Journey{j}}
+		req := &synthusers.RunRequest{
+			Target:    target,
+			Persona:   synthusers.Persona{Name: "test"},
+			Fetch:     newJourneyFetch(),
+			NoDelays:  true,
+			Logger:    slog.Default(),
+			CheckPage: checkPage,
+		}
+		findings, _, err := r.Run(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return findings
+	}
+
+	passing := synthusers.Journey{Name: "peek", Steps: []synthusers.Step{
+		{Goto: "/login"},
+		{Expect: &synthusers.ExpectStep{Contains: "Sign in"}},
+	}}
+	got := run(passing)
+	if !journeyPassed(got) {
+		t.Fatalf("journey should pass: %+v", got)
+	}
+	if len(got) != 2 {
+		t.Fatalf("want page finding + pass finding, got %+v", got)
+	}
+
+	failing := synthusers.Journey{Name: "peek-fail", Steps: []synthusers.Step{
+		{Goto: "/login"},
+		{Expect: &synthusers.ExpectStep{Contains: "Welcome back"}}, // unmet on /login
+	}}
+	got = run(failing)
+	f := journeyFailed(got)
+	if f == nil {
+		t.Fatalf("journey should fail: %+v", got)
+	}
+	if len(got) != 2 {
+		t.Fatalf("failed journey must keep the page finding too, got %+v", got)
+	}
+}

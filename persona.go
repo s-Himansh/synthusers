@@ -110,22 +110,38 @@ func newPersonaPool(custom []Persona) *personaPool {
 	return p
 }
 
-// pick returns the persona a target's next run should use.
 // pickN returns up to n distinct personas for one visit (at least one).
-// Distinct names keep each visitor's cookie jar its own.
-func (p *personaPool) pickN(t *Target, n int) []Persona {
+// Distinct personas keep each visitor's cookie jar its own. Names missing
+// from the registry are skipped (warn is called for each); the fallback
+// fills a slot only when nothing valid remains, never as a duplicate.
+func (p *personaPool) pickN(t *Target, n int, warn func(name string)) []Persona {
 	candidates := p.names
 	if len(t.Personas) > 0 {
 		candidates = t.Personas
 	}
-	n = max(1, min(n, len(candidates)))
-	out := make([]Persona, 0, n)
-	for _, i := range rand.Perm(len(candidates))[:n] {
-		if pr, ok := p.byName[candidates[i]]; ok {
-			out = append(out, pr)
-		} else {
-			out = append(out, p.fallback)
+	seen := map[string]bool{}
+	resolved := make([]Persona, 0, len(candidates))
+	for _, name := range candidates {
+		pr, ok := p.byName[name]
+		if !ok {
+			if warn != nil {
+				warn(name)
+			}
+			continue
 		}
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		resolved = append(resolved, pr)
+	}
+	if len(resolved) == 0 {
+		resolved = []Persona{p.fallback}
+	}
+	n = max(1, min(n, len(resolved)))
+	out := make([]Persona, 0, n)
+	for _, i := range rand.Perm(len(resolved))[:n] {
+		out = append(out, resolved[i])
 	}
 	return out
 }

@@ -11,7 +11,6 @@ import (
 	"math/rand"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"synthusers"
@@ -73,22 +72,23 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 	visited := map[string]bool{synthusers.NormalizeURLKey(base.String()): true}
 	queue := []queueItem{{raw: base.String(), depth: 0}}
 
-	var mu sync.Mutex // queue + visited are touched only here; kept for clarity
 	var findings []synthusers.Finding
 	summary := synthusers.RunSummary{Persona: req.Persona.Name}
 	pages := 0
+	failedPages := 0
+	// Cap transport-failure reports so a dying subtree cannot flood the
+	// dashboard with one issue per dead URL.
+	const maxTransportFailures = 10
 
 	for len(queue) > 0 && pages < maxPages {
 		if ctx.Err() != nil {
 			break
 		}
 		// Pop a random candidate: human visitors do not walk in BFS order.
-		mu.Lock()
 		i := rand.Intn(len(queue))
 		item := queue[i]
 		queue[i] = queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		mu.Unlock()
 
 		page, err := req.Fetch.FetchPage(ctx, item.raw)
 		if page == nil {
@@ -98,8 +98,12 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 			break
 		}
 		if page.Err != nil && page.Status == 0 {
-			// Transport failure: nothing to check here; move on to the next
-			// queued page instead of burning the budget on dead pages.
+			// Transport failure: still run the checkers so "site unreachable"
+			// surfaces as a critical issue, but cap the reports per run.
+			if failedPages < maxTransportFailures {
+				failedPages++
+				findings = append(findings, req.CheckPage(ctx, t, page, req.Fetch)...)
+			}
 			continue
 		}
 		pages++
@@ -116,10 +120,7 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 				final = base
 			}
 			for _, link := range harvestLinks(page.Body, final, base.Host, visited) {
-				mu.Lock()
-				visited[link] = false // placeholder: queued
 				queue = append(queue, queueItem{raw: link, depth: item.depth + 1})
-				mu.Unlock()
 			}
 		}
 

@@ -421,19 +421,14 @@ func (e *Engine) worker(ctx context.Context, id int) {
 		case <-ctx.Done():
 			return
 		case j := <-e.jobs:
-			targets, err := e.store.ListTargets(ctx)
+			t, err := e.getTarget(ctx, j.targetID)
 			if err != nil {
-				e.logger.Error("listing targets", "err", err)
+				if !errors.Is(err, ErrTargetNotFound) {
+					e.logger.Error("loading target", "err", err)
+				}
 				continue
 			}
-			var t *Target
-			for i := range targets {
-				if targets[i].ID == j.targetID {
-					t = &targets[i]
-					break
-				}
-			}
-			if t == nil || !t.Enabled {
+			if !t.Enabled {
 				continue
 			}
 			e.mu.Lock()
@@ -465,7 +460,9 @@ func (e *Engine) worker(ctx context.Context, id int) {
 // runTarget sends the target's visitors (Target.Visitors, distinct
 // personas) to the site at once and returns one Run per visitor.
 func (e *Engine) runTarget(ctx context.Context, t *Target, workerName string, force bool) []Run {
-	personas := e.personas.pickN(t, t.Visitors)
+	personas := e.personas.pickN(t, t.Visitors, func(name string) {
+		e.logger.Warn("target references unknown persona; ignoring", "target", t.ID, "persona", name)
+	})
 	runs := make([]Run, len(personas))
 	var wg sync.WaitGroup
 	for i, p := range personas {
@@ -503,6 +500,7 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 	var findings []Finding
 	summary := RunSummary{Persona: persona.Name}
 	var firstErr error
+	var summaryErr string
 
 	if mode == ModeExplorer || mode == ModeBoth {
 		if r := e.explorerRunner; r != nil {
@@ -513,6 +511,9 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 			summary.Visited = append(summary.Visited, s.Visited...)
 			if err != nil && firstErr == nil {
 				firstErr = err
+			}
+			if s.Error != "" && summaryErr == "" {
+				summaryErr = s.Error
 			}
 		}
 	}
@@ -525,6 +526,9 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 			summary.Visited = append(summary.Visited, s.Visited...)
 			if err != nil && firstErr == nil {
 				firstErr = err
+			}
+			if s.Error != "" && summaryErr == "" {
+				summaryErr = s.Error
 			}
 		}
 	}
@@ -556,6 +560,10 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 	}
 	if firstErr != nil {
 		run.Error = firstErr.Error()
+	} else if summaryErr != "" {
+		// Runners report recoverable failures (dead start URL, replay
+		// aborted) in their summary — surface them on the run record too.
+		run.Error = summaryErr
 	}
 	ended := run
 	e.live.emit(LiveEvent{Kind: LiveRunEnd, RunID: fetcher.runID, TargetID: t.ID, Persona: persona.Name, Run: &ended})
@@ -597,23 +605,42 @@ func (e *Engine) pipeline(ctx context.Context, t *Target, runID string, findings
 	return newIssues
 }
 
+// targetGetter is implemented by stores that can fetch one target by ID
+// directly (both built-in stores do). Optional: stores without it fall back
+// to a full ListTargets scan, so third-party Store implementations keep
+// working unchanged.
+type targetGetter interface {
+	GetTarget(ctx context.Context, id string) (*Target, error)
+}
+
+// getTarget loads one target by ID, preferring GetTarget when the store
+// supports it.
+func (e *Engine) getTarget(ctx context.Context, id string) (*Target, error) {
+	if tg, ok := e.store.(targetGetter); ok {
+		return tg.GetTarget(ctx, id)
+	}
+	targets, err := e.store.ListTargets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range targets {
+		if targets[i].ID == id {
+			return &targets[i], nil
+		}
+	}
+	return nil, ErrTargetNotFound
+}
+
 // RunOnce performs a synchronous run of one target now (used by tests and
 // the dashboard's "run now" button).
 // Every visitor's run is saved; the first visitor's run is returned.
 func (e *Engine) RunOnce(ctx context.Context, targetID string) (Run, error) {
-	targets, err := e.store.ListTargets(ctx)
+	t, err := e.getTarget(ctx, targetID)
 	if err != nil {
-		return Run{}, err
-	}
-	var t *Target
-	for i := range targets {
-		if targets[i].ID == targetID {
-			t = &targets[i]
-			break
+		if errors.Is(err, ErrTargetNotFound) {
+			return Run{}, fmt.Errorf("unknown target %q", targetID)
 		}
-	}
-	if t == nil {
-		return Run{}, fmt.Errorf("unknown target %q", targetID)
+		return Run{}, err
 	}
 	if !t.Enabled {
 		return Run{}, fmt.Errorf("target %q is disabled", targetID)
@@ -707,12 +734,12 @@ func (rf *runFetcher) SubmitForm(ctx context.Context, action, method string, val
 		if err != nil {
 			return nil, err
 		}
-		q := u.Query()
-		for k, vs := range values {
-			for _, v := range vs {
-				q.Set(k, v) // form fields are unique; last value wins
+			q := u.Query()
+			for k, vs := range values {
+				for _, v := range vs {
+					q.Add(k, v) // Add keeps multi-value fields (multi-select, repeated inputs)
+				}
 			}
-		}
 		u.RawQuery = q.Encode()
 		return rf.formDone(method, action)(rf.engine.doFetch(ctx, rf.client, rf.target, rf.persona, http.MethodGet, u.String(), nil, "", rf.engine.cfg.MaxBodyBytes))
 	default:
@@ -750,6 +777,12 @@ func (e *Engine) fetch(ctx context.Context, client *http.Client, t *Target, pers
 func (e *Engine) doFetch(ctx context.Context, client *http.Client, t *Target, persona Persona, method, rawURL string, body io.Reader, contentType string, maxBytes int64) (*FetchedPage, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, e.cfg.Timeout)
 	defer cancel()
+	// Per-target rate-limit override: the limiting transport reads it from
+	// the request context. (First target to touch a host's bucket sets the
+	// bucket's pace.)
+	if t.RateLimit > 0 {
+		reqCtx = WithRPS(reqCtx, t.RateLimit)
+	}
 
 	req, err := http.NewRequestWithContext(reqCtx, method, rawURL, body)
 	if err != nil {

@@ -59,15 +59,20 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 	}
 	scope := "journey:" + j.Name
 
+	// Findings from page loads along the way (broken assets, slow pages,
+	// HTTP errors...) must survive: a journey that fails later still
+	// reported real problems earlier, and a passing journey may too.
+	var pageFindings []synthusers.Finding
 	fail := func(step int, why string) ([]synthusers.Finding, []string, error) {
-		return []synthusers.Finding{{
+		failFinding := synthusers.Finding{
 			Type:     synthusers.TypeJourneyFail,
 			Severity: synthusers.SevCritical,
 			URL:      t.StartURL,
 			URLKey:   scope,
 			Summary:  fmt.Sprintf("journey %q failed at step %d: %s", j.Name, step+1, why),
 			Detail:   describeJourney(j, step),
-		}}, nil, nil
+		}
+		return append(pageFindings, failFinding), nil, nil
 	}
 
 	var lastPage *synthusers.FetchedPage
@@ -94,9 +99,8 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if page.IsHTML() {
 				visited = append(visited, page.FinalURL)
 			}
-			findings := req.CheckPage(ctx, t, page, req.Fetch)
+			pageFindings = append(pageFindings, req.CheckPage(ctx, t, page, req.Fetch)...)
 			if page.Status == 0 {
-				_ = findings
 				return fail(i, "goto "+step.Goto+" unreachable: "+short(page.Err))
 			}
 
@@ -145,7 +149,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if page.IsHTML() {
 				visited = append(visited, page.FinalURL)
 			}
-			req.CheckPage(ctx, t, page, req.Fetch)
+			pageFindings = append(pageFindings, req.CheckPage(ctx, t, page, req.Fetch)...)
 
 		case step.Click != "":
 			if lastPage == nil {
@@ -176,7 +180,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 				if page.IsHTML() {
 					visited = append(visited, page.FinalURL)
 				}
-				req.CheckPage(ctx, t, page, req.Fetch)
+				pageFindings = append(pageFindings, req.CheckPage(ctx, t, page, req.Fetch)...)
 			} else if isSubmitControl(node) {
 				form := nearestForm(node)
 				if form == nil {
@@ -196,7 +200,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 				if page.IsHTML() {
 					visited = append(visited, page.FinalURL)
 				}
-				req.CheckPage(ctx, t, page, req.Fetch)
+				pageFindings = append(pageFindings, req.CheckPage(ctx, t, page, req.Fetch)...)
 			} else {
 				return fail(i, fmt.Sprintf("click: element %q is neither a link nor a submit button", step.Click))
 			}
@@ -216,14 +220,15 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 		}
 	}
 
-	// All steps passed: clear the journey's issue.
-	return []synthusers.Finding{{
+	// All steps passed: clear the journey's issue, keeping any page-level
+	// findings gathered along the way.
+	return append(pageFindings, synthusers.Finding{
 		Type:     synthusers.TypeJourneyFail,
 		Severity: synthusers.SevInfo,
 		URL:      t.StartURL,
 		URLKey:   scope,
 		Pass:     true,
-	}}, visited, nil
+	}), visited, nil
 }
 
 // checkExpectation validates an ExpectStep against the last response and

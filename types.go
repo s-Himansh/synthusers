@@ -24,6 +24,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -327,6 +328,11 @@ type Stats struct {
 	RunsLast24h  int            `json:"runs_last_24h"`
 	PagesLast24h int            `json:"pages_last_24h"`
 }
+
+// ErrTargetNotFound is returned by target lookups for unknown IDs. Stores
+// that implement the optional GetTarget fast path (see Engine.getTarget)
+// return it; the engine falls back to ListTargets for stores that don't.
+var ErrTargetNotFound = errors.New("target not found")
 
 // Store persists targets, runs and issues. Implementations must be safe for
 // concurrent use. The engine resolves issues by fingerprint, so fingerprint
