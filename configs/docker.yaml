@@ -31,6 +31,13 @@ js:
   timeout: 45s
   sample_default: 3
 
+# Replay journeys in the real browser (same chrome sidecar) instead of the
+# HTTP-level runner: runs page JS, fills live DOM inputs, follows real clicks.
+browser_journey:
+  enabled: true
+  remote_url: http://chrome:9222
+  timeout: 45s
+
 targets:
   # Demo target: deliberately broken site, self-signed certificate.
   - id: demo-shop
