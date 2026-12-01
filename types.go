@@ -124,6 +124,11 @@ type JSOptions struct {
 	// Sample is how many URLs of each run should be loaded in a real
 	// browser to catch client-side JS errors. 0 disables the check.
 	Sample int `json:"sample" yaml:"sample"`
+	// SampleVisitors is how many visitors of the crowd load pages in a
+	// real browser, capped at the crowd size. 0 = first visitor only;
+	// -1 = every visitor samples. Each sampling visitor loads Sample URLs,
+	// so browser load multiplies accordingly.
+	SampleVisitors int `json:"sample_visitors,omitempty" yaml:"sample_visitors"`
 }
 
 // Assertion is a content check applied to every HTML page a target fetches.

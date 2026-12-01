@@ -45,16 +45,26 @@ const (
 	liveBuffer  = 256  // per-subscriber channel depth
 )
 
+// LiveBus fans live events out to other instances (e.g. the Postgres
+// NOTIFY bridge in the storepg package), so a dashboard attached to any
+// shard of a sharded fleet sees the whole fleet's live runs. Publish is
+// called after the local hub has fanned the event out; implementations
+// must not block the run path.
+type LiveBus interface {
+	Publish(ev LiveEvent)
+}
+
 // liveHub fans events out to subscribers. A slow subscriber drops events
 // instead of slowing the synthetic users down.
-// shortcut: per-instance only — with sharding, a dashboard sees only its own
-// instance's live runs; upgrade to Postgres LISTEN/NOTIFY if that matters.
+// Live events stay per-instance unless a LiveBus is wired (Engine.UseLiveBus):
+// with sharding and no bus, a dashboard sees only its own instance's runs.
 type liveHub struct {
 	mu     sync.Mutex
 	seq    int64
 	runSeq int64
 	recent []LiveEvent
 	subs   map[chan LiveEvent]struct{}
+	bus    LiveBus // nil = local-only
 }
 
 func (h *liveHub) newRunID(targetID string) string {
@@ -65,8 +75,18 @@ func (h *liveHub) newRunID(targetID string) string {
 }
 
 func (h *liveHub) emit(ev LiveEvent) {
+	h.deliver(ev, true)
+}
+
+// ingest fans a REMOTE event (arrived via a LiveBus) out to local
+// subscribers without publishing it again — otherwise instances would
+// bounce every event back and forth forever.
+func (h *liveHub) ingest(ev LiveEvent) {
+	h.deliver(ev, false)
+}
+
+func (h *liveHub) deliver(ev LiveEvent, publish bool) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.seq++
 	ev.Seq = h.seq
 	if ev.Time.IsZero() {
@@ -77,13 +97,37 @@ func (h *liveHub) emit(ev LiveEvent) {
 		h.recent = h.recent[:liveBacklog-1]
 	}
 	h.recent = append(h.recent, ev)
+	bus := h.bus
 	for ch := range h.subs {
 		select {
 		case ch <- ev:
 		default: // subscriber is behind; it catches up via the next refresh
 		}
 	}
+	h.mu.Unlock()
+	if publish && bus != nil {
+		bus.Publish(ev) // outside the lock: publishing may block or log
+	}
 }
+
+// UseLiveBus wires a cross-instance fan-out for live events (Postgres
+// NOTIFY bridge; see storepg.Store.StartLiveBridge). Call before Start.
+func (e *Engine) UseLiveBus(bus LiveBus) *Engine {
+	e.live.mu.Lock()
+	e.live.bus = bus
+	e.live.mu.Unlock()
+	return e
+}
+
+// EmitLiveEvent publishes an event to local subscribers and, when a
+// LiveBus is wired, to the other instances. Use it from custom runners to
+// stream progress to the dashboard the way the built-in ones do.
+func (e *Engine) EmitLiveEvent(ev LiveEvent) { e.live.emit(ev) }
+
+// IngestLiveEvent fans an event that arrived from another instance out to
+// local subscribers only (no re-publish). LiveBus implementations call it
+// for events that are not their own.
+func (e *Engine) IngestLiveEvent(ev LiveEvent) { e.live.ingest(ev) }
 
 // SubscribeLive streams live events. It returns the recent backlog (oldest
 // first), a channel of new events, and a cancel func that must be called.

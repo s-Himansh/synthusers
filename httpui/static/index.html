@@ -65,6 +65,7 @@
   .chip.info     { background: rgba(56,189,248,.15); color: var(--info); }
   .chip.ok       { background: rgba(52,211,153,.15); color: var(--ok); }
   .chip.type     { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  .chip.crowd    { background: rgba(91,140,255,.15); color: var(--accent); border: 1px solid rgba(91,140,255,.4); }
   .muted { color: var(--muted); }
   .empty { padding: 26px; text-align: center; color: var(--muted); }
   form.addform { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel);
@@ -380,7 +381,7 @@ function renderRuns() {
       withTitle(el("td", "", ago(r.started_at)), r.started_at),
       el("td", "", r.target_id),
       el("td", "muted", r.mode),
-      el("td", "muted", r.persona || "—"),
+      personaCell(r),
       el("td", "", String(r.pages)),
       el("td", "", String(r.requests)),
       el("td", "", String(r.new_issues)),
@@ -389,6 +390,21 @@ function renderRuns() {
     );
     tbody.append(tr);
   }
+}
+
+// personaCell shows the visitor's persona, plus a crowd badge when the
+// run was part of a multi-visitor visit.
+function personaCell(r) {
+  const td = el("td", "muted");
+  td.append(r.persona || "—");
+  const t = (state.targets || []).find(x => x.id === r.target_id);
+  const n = t ? (t.visitors || 1) : 1;
+  if (n > 1) {
+    const b = el("span", "chip crowd", `crowd ×${n}`);
+    b.title = `one of ${n} visitors browsing at once`;
+    td.append(" ", b);
+  }
+  return td;
 }
 
 function issueFilters() {
@@ -535,7 +551,9 @@ function nowLine(r) {
 function buildCard(r) {
   const c = el("article", "run-card");
   c.innerHTML = `<div class="run-top"><div class="avatar" aria-hidden="true"></div>
-      <div class="run-who"><div class="t"></div><div class="p"></div></div><div class="run-clock"></div></div>
+      <div class="run-who"><div class="t"></div><div class="p"></div></div>
+      <span class="chip crowd" hidden></span>
+      <div class="run-clock"></div></div>
     <div class="run-now"><span class="lbl"></span><span class="txt"></span></div>
     <div class="trail" aria-label="Pages visited"></div>
     <div class="run-stats"></div>
@@ -547,12 +565,21 @@ function buildCard(r) {
   return c;
 }
 
-function paintCard(r) {
+function paintCard(r, crowdN = 0) {
   const c = r.card || (r.card = buildCard(r));
   c.className = "run-card " + (r.ended ? "done" : "running");
   const now = Date.now();
   c.querySelector(".run-clock").textContent = r.ended ? `done ${ago(new Date(r.ended).toISOString())}` : clock(now - r.started);
   c.querySelector(".run-now .lbl").textContent = r.ended ? "DONE" : "NOW";
+  const cb = c.querySelector(".chip.crowd");
+  if (cb) {
+    cb.hidden = crowdN < 2;
+    if (cb.hidden) cb.textContent = "";
+    else {
+      cb.textContent = `crowd ×${crowdN}`;
+      cb.title = `${crowdN} visitors browsing this site at once`;
+    }
+  }
   const txt = nowLine(r); const t = c.querySelector(".run-now .txt"); t.textContent = txt; t.title = txt;
   if (!r.dirty) return;
   r.dirty = false;
@@ -635,7 +662,10 @@ function paintLive() {
   if (active) { sum.append(el("b", "", String(active)), ` synthetic user${active === 1 ? " is" : "s are"} browsing right now`); }
   else if (live.connected) sum.textContent = "waiting for the next scheduled visit";
 
-  runs.forEach(paintCard);
+  // Concurrent runs of one target form a crowd: badge each card with its size.
+  const crowd = {};
+  for (const r of runs) if (!r.ended) crowd[r.target] = (crowd[r.target] || 0) + 1;
+  runs.forEach(r => paintCard(r, crowd[r.target] || 0));
   const grid = $("live-grid");
   const want = runs.length ? runs.map(r => r.card) : [idleView()];
   if (want.length !== grid.children.length || want.some((n, i) => grid.children[i] !== n)) grid.replaceChildren(...want);

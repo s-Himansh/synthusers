@@ -159,6 +159,18 @@ func run(configPath string) error {
 		logger.Info("sharding", "shard", cfg.Engine.ShardIndex, "of", cfg.Engine.ShardCount)
 	}
 
+	// Cross-instance live events (postgres only): every shard's runs stream
+	// to every dashboard via LISTEN/NOTIFY. In-memory stores stay local.
+	if pg, ok := store.(*storepg.Store); ok {
+		stopLive, err := pg.StartLiveBridge(ctx, eng, logger)
+		if err != nil {
+			logger.Warn("live bridge disabled (dashboards see local runs only)", "err", err)
+		} else {
+			defer stopLive()
+			logger.Info("live bridge: postgres LISTEN/NOTIFY (all shards' runs visible)")
+		}
+	}
+
 	// Checkers.
 	eng.Use(checkers.HTTP(checkers.HTTPOptions{
 		SlowThreshold: time.Duration(cfg.Checks.SlowMS) * time.Millisecond,

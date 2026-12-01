@@ -64,6 +64,7 @@ targets:
     insecure_skip_verify: true # demo uses a self-signed certificate
     js:
       sample: 15               # JS-check every visited page (demo is small)
+      sample_visitors: -1      # every visitor of the crowd JS-samples (0 = first only)
     assertions:                # applied to every HTML page of this target
       - contains: "Demo Shop"
     journeys:

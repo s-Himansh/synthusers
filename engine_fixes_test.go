@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 )
@@ -225,5 +226,152 @@ func TestTargetRateLimitPacesRequests(t *testing.T) {
 	}
 	if d := time.Since(start); d < 900*time.Millisecond {
 		t.Fatalf("target rate_limit ignored: 2 requests took %s, want >= 1s pacing", d)
+	}
+}
+
+// ---- Suggestion 2: unknown persona names are caught at registration ----
+
+func TestUnknownPersonas(t *testing.T) {
+	e := New(Config{}, NewMemoryStore())
+	got := e.UnknownPersonas(&Target{Personas: []string{"chrome-linux", "ghost", "ghost", "iphone-safari"}})
+	if len(got) != 1 || got[0] != "ghost" {
+		t.Fatalf("UnknownPersonas = %v, want [ghost] (deduped, known names skipped)", got)
+	}
+	if got := e.UnknownPersonas(&Target{Personas: []string{"chrome-linux"}}); len(got) != 0 {
+		t.Fatalf("known names must not be flagged, got %v", got)
+	}
+}
+
+// ---- Suggestion 4: JS sampling spread across the crowd ----
+
+type fakeJSRunner struct {
+	mu       sync.Mutex
+	personas map[string]int
+}
+
+func (f *fakeJSRunner) Healthy() bool { return true }
+
+func (f *fakeJSRunner) CheckURL(_ context.Context, _ *Target, _ string, p Persona) ([]Finding, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.personas == nil {
+		f.personas = map[string]int{}
+	}
+	f.personas[p.Name]++
+	return nil, nil
+}
+
+func jsSamplingSite(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<html><body><a href="/p2">two</a></body></html>`))
+	})
+	mux.HandleFunc("GET /p2", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<html><body>done</body></html>`))
+	})
+	return httptest.NewServer(mux)
+}
+
+func TestJSVisitorSampling(t *testing.T) {
+	srv := jsSamplingSite(t)
+	defer srv.Close()
+
+	run := func(sampleVisitors int) map[string]int {
+		js := &fakeJSRunner{}
+		e := New(Config{DisableDelays: true}, NewMemoryStore())
+		e.UseJS(js)
+		e.SetRunner(ModeExplorer, explorerStub{})
+		_ = e.AddTarget(Target{ID: "shop", Name: "Shop", StartURL: srv.URL + "/", Enabled: true,
+			Visitors: 3, JS: JSOptions{Sample: 1, SampleVisitors: sampleVisitors}})
+		if _, err := e.RunOnce(context.Background(), "shop"); err != nil {
+			t.Fatal(err)
+		}
+		return js.personas
+	}
+
+	if got := run(0); len(got) != 1 {
+		t.Fatalf("SampleVisitors=0: %d personas sampled, want 1 (legacy first-visitor-only): %v", len(got), got)
+	}
+	if got := run(2); len(got) != 2 {
+		t.Fatalf("SampleVisitors=2: %d personas sampled, want 2: %v", len(got), got)
+	}
+	if got := run(-1); len(got) != 3 {
+		t.Fatalf("SampleVisitors=-1: %d personas sampled, want 3 (whole crowd): %v", len(got), got)
+	}
+}
+
+// explorerStub is a no-op runner for engine tests that need runTarget.
+type explorerStub struct{}
+
+func (explorerStub) Run(ctx context.Context, req *RunRequest) ([]Finding, RunSummary, error) {
+	page, err := req.Fetch.FetchPage(ctx, req.Target.StartURL)
+	if err == nil && page != nil && page.IsHTML() {
+		req.CheckPage(ctx, req.Target, page, req.Fetch)
+		return nil, RunSummary{Pages: 1, Visited: []string{req.Target.StartURL}}, nil
+	}
+	return nil, RunSummary{Error: "could not fetch"}, nil
+}
+
+// ---- Suggestion 3: live bus — publish + ingest without echo loops ----
+
+type recordingBus struct {
+	mu  sync.Mutex
+	got []LiveEvent
+}
+
+func (b *recordingBus) Publish(ev LiveEvent) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.got = append(b.got, ev)
+}
+
+func (b *recordingBus) count() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.got)
+}
+
+func TestLiveBusPublishAndIngest(t *testing.T) {
+	bus := &recordingBus{}
+	e := New(Config{}, NewMemoryStore())
+	e.UseLiveBus(bus)
+
+	backlog, events, cancel := e.SubscribeLive()
+	defer cancel()
+
+	// Local emit: subscribers get it AND the bus publishes it (to others).
+	e.EmitLiveEvent(LiveEvent{Kind: LivePage, TargetID: "shop", URL: "https://shop.test/"})
+	select {
+	case ev := <-events:
+		if ev.Kind != LivePage || ev.Seq == 0 {
+			t.Fatalf("subscriber got %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("subscriber did not receive the local event")
+	}
+	if bus.count() != 1 {
+		t.Fatalf("bus published %d events, want 1", bus.count())
+	}
+
+	// Remote ingest: subscribers get it, but the bus must NOT publish it
+	// again — otherwise instances bounce events forever.
+	e.IngestLiveEvent(LiveEvent{Kind: LivePage, TargetID: "other", URL: "https://other.test/"})
+	select {
+	case ev := <-events:
+		if ev.TargetID != "other" {
+			t.Fatalf("subscriber got %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("subscriber did not receive the ingested event")
+	}
+	if bus.count() != 1 {
+		t.Fatalf("ingest must not re-publish: bus now has %d events, want 1", bus.count())
+	}
+
+	if len(backlog) != 0 { // backlog snapshot was taken before both events
+		t.Fatalf("backlog = %d events, want 0 (snapshot semantics)", len(backlog))
 	}
 }

@@ -123,7 +123,7 @@ targets:
     visitors: 3           # a crowd: 3 personas browse at once, own cookies each
     insecure_skip_verify: false
     assertions: [ { contains: "Add to cart" } ]
-    js: { sample: 3 }
+    js: { sample: 3, sample_visitors: 2 }   # 2 of the crowd's visitors JS-sample
     journeys:
       - name: login-and-checkout
         steps:
@@ -210,6 +210,12 @@ rate limit (which is per instance) is never split across instances.
 Restart jitter spreads targets across the interval, so a whole fleet
 restarting does not thundering-herd a datacenter. The dashboard aggregates
 automatically because all instances share one store.
+
+**Live events across shards**: with the postgres store the daemon
+automatically starts a LISTEN/NOTIFY bridge, so a dashboard attached to any
+shard streams the whole fleet's live runs — every card, every instance.
+Persona names in config are validated at startup: a typo in `personas:` is
+warned about the moment the daemon starts, not at the first run.
 
 ## Being a good citizen on the sites it watches
 

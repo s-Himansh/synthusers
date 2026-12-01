@@ -40,16 +40,18 @@ func Handler(e *synthusers.Engine) http.Handler {
 
 	mux.HandleFunc("POST /api/targets", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			ID         string                 `json:"id"`
-			Name       string                 `json:"name"`
-			StartURL   string                 `json:"start_url"`
-			Mode       string                 `json:"mode"`
-			Interval   synthusers.Duration    `json:"interval"`
-			MaxPages   int                    `json:"max_pages"`
-			MaxDepth   int                    `json:"max_depth"`
-			JSSample   int                    `json:"js_sample"`
-			Visitors   int                    `json:"visitors"`
-			Assertions []synthusers.Assertion `json:"assertions"`
+			ID              string                 `json:"id"`
+			Name            string                 `json:"name"`
+			StartURL        string                 `json:"start_url"`
+			Mode            string                 `json:"mode"`
+			Interval        synthusers.Duration    `json:"interval"`
+			MaxPages        int                    `json:"max_pages"`
+			MaxDepth        int                    `json:"max_depth"`
+			JSSample        int                    `json:"js_sample"`
+			JSSampleVisitors int                   `json:"js_sample_visitors"`
+			Visitors        int                    `json:"visitors"`
+			Personas        []string               `json:"personas"`
+			Assertions      []synthusers.Assertion `json:"assertions"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			httpError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -73,9 +75,11 @@ func Handler(e *synthusers.Engine) http.Handler {
 			MaxDepth:   in.MaxDepth,
 			Assertions: in.Assertions,
 			Visitors:   in.Visitors,
+			Personas:   in.Personas,
 			Enabled:    true,
 		}
 		t.JS.Sample = in.JSSample
+		t.JS.SampleVisitors = in.JSSampleVisitors
 		if err := e.AddTarget(t); err != nil {
 			httpError(w, http.StatusBadRequest, err.Error())
 			return

@@ -306,7 +306,33 @@ func (e *Engine) AddTarget(t Target) error {
 	if t.CreatedAt.IsZero() {
 		t.CreatedAt = e.cfg.Now()
 	}
+	// Validate persona references at registration, not at first run: a
+	// typo in config surfaces the moment the daemon starts.
+	for _, name := range e.UnknownPersonas(&t) {
+		e.logger.Warn("target references unknown persona",
+			"target", t.ID, "persona", name,
+			"hint", "names come from the persona registry (built-ins: chrome-windows, chrome-linux, firefox-windows, safari-mac, edge-windows, iphone-safari) plus config personas")
+	}
 	return e.store.UpsertTarget(context.Background(), t)
+}
+
+// UnknownPersonas returns the target's persona names that are not in the
+// registry (duplicates removed). Empty slice = all known.
+func (e *Engine) UnknownPersonas(t *Target) []string {
+	known := map[string]bool{}
+	for _, p := range e.personas.list() {
+		known[p.Name] = true
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, name := range t.Personas {
+		if known[name] || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
 }
 
 // RemoveTarget stops watching a site.
@@ -463,15 +489,26 @@ func (e *Engine) runTarget(ctx context.Context, t *Target, workerName string, fo
 	personas := e.personas.pickN(t, t.Visitors, func(name string) {
 		e.logger.Warn("target references unknown persona; ignoring", "target", t.ID, "persona", name)
 	})
+	// How many of the crowd sample pages in a real browser: default the
+	// first visitor only (a crowd should not multiply browser load unless
+	// asked to); SampleVisitors widens it, -1 means every visitor.
+	jsVisitors := t.JS.SampleVisitors
+	switch {
+	case jsVisitors < 0:
+		jsVisitors = len(personas)
+	case jsVisitors == 0:
+		jsVisitors = 1
+	}
+	if jsVisitors > len(personas) {
+		jsVisitors = len(personas)
+	}
 	runs := make([]Run, len(personas))
 	var wg sync.WaitGroup
 	for i, p := range personas {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			// Only the first visitor samples pages in Chrome: a crowd should
-			// not multiply browser load.
-			runs[i] = e.runVisit(ctx, t, p, workerName, i == 0)
+			runs[i] = e.runVisit(ctx, t, p, workerName, i < jsVisitors)
 		}()
 	}
 	wg.Wait()
