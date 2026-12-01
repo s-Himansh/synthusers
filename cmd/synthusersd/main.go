@@ -25,6 +25,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"synthusers"
+	"synthusers/browserjourney"
 	"synthusers/checkers"
 	"synthusers/explorer"
 	"synthusers/httpui"
@@ -74,6 +75,13 @@ type Config struct {
 		Timeout       synthusers.Duration `yaml:"timeout"`
 		SampleDefault int                 `yaml:"sample_default"` // for targets without js.sample
 	} `yaml:"js"`
+
+	BrowserJourney struct {
+		Enabled  bool                `yaml:"enabled"`
+		RemoteURL string              `yaml:"remote_url"` // e.g. http://chrome:9222 (headless-shell sidecar)
+		ExecPath  string              `yaml:"exec_path"`  // local chrome binary; empty = search PATH
+		Timeout   synthusers.Duration `yaml:"timeout"`
+	} `yaml:"browser_journey"`
 
 	Personas []synthusers.Persona `yaml:"personas"`
 	Targets  []synthusers.Target  `yaml:"targets"`
@@ -187,7 +195,19 @@ func run(configPath string) error {
 		MaxPages: cfg.Explorer.MaxPages,
 		MaxDepth: cfg.Explorer.MaxDepth,
 	}))
-	eng.SetRunner("journey", journey.New())
+	var bjRunner *browserjourney.Runner
+	if cfg.BrowserJourney.Enabled {
+		bjRunner = browserjourney.New(browserjourney.Options{
+			RemoteURL: cfg.BrowserJourney.RemoteURL,
+			ExecPath:  cfg.BrowserJourney.ExecPath,
+			Timeout:   cfg.BrowserJourney.Timeout.Std(),
+		})
+		eng.SetRunner("journey", bjRunner)
+		logger.Info("journey runner: real browser (browser_journey.enabled)")
+	} else {
+		eng.SetRunner("journey", journey.New())
+		logger.Info("journey runner: HTTP-level (set browser_journey.enabled: true for a real browser)")
+	}
 
 	// Optional real-browser JS checks.
 	var jsChecker *jserror.Checker
@@ -245,6 +265,9 @@ func run(configPath string) error {
 	}
 	if jsChecker != nil {
 		jsChecker.Close()
+	}
+	if bjRunner != nil {
+		bjRunner.Close()
 	}
 	logger.Info("synthusersd stopped")
 	return nil
