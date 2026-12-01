@@ -1,261 +1,318 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synth Users</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='white' stroke='%232F5DA8' stroke-width='3'/%3E%3C/svg%3E">
+<script>
+  // Apply the saved theme before first paint (no flash). Default: dark.
+  try { const t = localStorage.getItem("su-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+</script>
 <style>
+  @font-face { font-family: "Geist"; src: url("/static/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "Geist Mono"; src: url("/static/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
   :root {
-    --paper: #F3F4F1; --sheet: #FFFFFF; --ink: #1D2428; --ink-2: #56605F; --rule: #CDD2CC;
+    --sans: "Geist", "Segoe UI", system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+    --r-lg: 12px; --r: 8px; --r-sm: 6px;
+  }
+  [data-theme="dark"] {
+    --canvas: #141A24; --surface: #1A2230; --raised: #212B3B; --hover: #263244;
+    --line: #2A3546; --line-2: #354256;
+    --text: #E7ECF3; --muted: #8C98AB; --faint: #637086;
+    --route: #6E9BE6; --browser: #D57BC2;
+    --red: #F0645C; --amber: #E3A93A; --green: #4FBF86;
+    --shadow: none; color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --canvas: #F5F7FA; --surface: #FFFFFF; --raised: #F0F3F7; --hover: #EAEFF5;
+    --line: #E3E8EF; --line-2: #D3DAE4;
+    --text: #121826; --muted: #5E6B7E; --faint: #8B96A7;
     --route: #2F5DA8; --browser: #A43E8E;
     --red: #D0342C; --amber: #B97C06; --green: #2E7D4F;
-    --sign: "Bahnschrift", "DIN Alternate", "DIN 2014", "D-DIN", "Barlow Semi Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
-    --body: "Segoe UI", "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #16191A; --sheet: #1E2224; --ink: #E6E9E4; --ink-2: #9AA3A0; --rule: #363C3E;
-      --route: #6E9BE6; --browser: #D57BC2; --red: #F0645C; --amber: #E3A93A; --green: #5DBB86;
-    }
+    --shadow: 0 1px 2px rgba(18, 24, 38, .06); color-scheme: light;
   }
   * { box-sizing: border-box; }
-  html { background: var(--paper); }
-  body { margin: 0; color: var(--ink); font: 15px/1.5 var(--body); font-variant-numeric: tabular-nums; }
-  a { color: var(--route); text-underline-offset: 2px; overflow-wrap: anywhere; }
-  :focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
-  h1, h2, h3 { font-family: var(--sign); font-weight: 600; letter-spacing: .01em; margin: 0; line-height: 1.15; }
-  h2 { font-size: 24px; }
-  h3 { font-size: 18px; }
-  .page { max-width: 1320px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 48px) 48px; }
-  .quiet { color: var(--ink-2); }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--canvas); color: var(--text); font: 14px/1.5 var(--sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  a.ext { color: var(--route); }
+  a.ext:hover { text-decoration: underline; text-underline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--route); outline-offset: 2px; border-radius: 4px; }
+  h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
+  .mono { font-family: var(--mono); font-size: .92em; }
+  .muted { color: var(--muted); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* ---- top bar: name and the two signals that matter ---- */
-  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 22px 0 18px; border-bottom: 3px solid var(--ink); }
-  .top h1 { font-size: 32px; margin-right: auto; }
-  .signal { display: flex; align-items: center; gap: 9px; font-size: 14px; }
-  .signal b { font-family: var(--sign); font-weight: 600; font-size: 15px; }
-  .lamp { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-2); flex: none; }
+  /* ---- shell ---- */
+  .shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100%; }
+  .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px; border-right: 1px solid var(--line); background: var(--surface); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; font-weight: 650; font-size: 15px; }
+  .brand-mark { width: 18px; height: 18px; border-radius: 50%; border: 4px solid var(--route); box-shadow: 9px 0 0 -5px var(--browser); }
+  .nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r); color: var(--muted); font-weight: 500; }
+  .nav a:hover { background: var(--hover); color: var(--text); }
+  .nav a[aria-current="page"] { background: var(--raised); color: var(--text); }
+  .nav .count { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .nav .count.hot { color: var(--red); }
+  .side-foot { margin-top: auto; padding: 10px; font-size: 12px; color: var(--faint); }
+  .side-foot a { color: var(--muted); margin-right: 8px; }
+  .side-foot a:hover { color: var(--text); }
+  .main { min-width: 0; padding: 0 28px 48px; }
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 18px; padding: 16px 0 14px; background: var(--canvas); border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+  .bar h1 { font-size: 20px; margin-right: auto; }
+  .sig { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+  .sig b { color: var(--text); font-weight: 550; }
+  .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
   .lamp.ok { background: var(--green); }
   .lamp.wait { background: var(--amber); }
   .lamp.bad { background: var(--red); }
   .lamp.browser { background: var(--browser); }
+  .iconbtn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+  .iconbtn:hover { color: var(--text); border-color: var(--line-2); }
 
-  section { padding: 32px 0 8px; }
-  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 14px; }
-  .head p { margin: 0; }
+  /* ---- surfaces and controls ---- */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); min-width: 0; }
+  .card-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; }
+  .card-head h2 { font-size: 14px; }
+  .card-head .muted { font-size: 13px; }
+  .card-head .end { margin-left: auto; }
+  .section { margin-top: 22px; }
+  .section > h2 { font-size: 14px; margin: 0 0 10px; display: flex; align-items: baseline; gap: 10px; }
+  .section > h2 .muted { font-weight: 400; font-size: 13px; }
+  .grid2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  button, input, select { font: inherit; color: var(--text); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--raised); font-size: 13px; font-weight: 550; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--text); color: var(--canvas); border-color: var(--text); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); background: var(--hover); }
+  .btn.danger:hover { color: var(--red); }
+  .btn.sm { height: 26px; padding: 0 9px; font-size: 12px; }
+  .field { height: 32px; padding: 0 10px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface); min-width: 0; }
+  .field:hover { border-color: var(--muted); }
+  select.field { appearance: none; padding-right: 28px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 14px) 14px, calc(100% - 10px) 14px; background-size: 4px 4px; background-repeat: no-repeat; }
+  .search { position: relative; flex: 1 1 200px; max-width: 320px; }
+  .search .field { width: 100%; padding-left: 32px; }
+  .search svg { position: absolute; left: 10px; top: 8px; color: var(--muted); }
+  .seg { display: inline-flex; padding: 2px; border-radius: var(--r); background: var(--raised); border: 1px solid var(--line); }
+  .seg button { height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .toolbar .end { margin-left: auto; }
 
-  /* ---- live: each visit is a line, each page a station ---- */
-  .lines { display: grid; gap: 14px; }
-  .line { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 16px 18px 12px; min-width: 0; }
-  .line.done { opacity: .7; }
-  .line-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; }
-  .line-top h3 { font-size: 20px; }
-  .line-top .clock { margin-left: auto; font-family: var(--sign); font-size: 18px; }
-  .now { margin: 6px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .line.done .now { white-space: normal; }
-  .track { display: flex; align-items: flex-start; overflow-x: auto; padding: 14px 0 6px; scrollbar-width: thin; }
-  .track-label { font-family: var(--sign); font-size: 13px; color: var(--ink-2); margin-top: 6px; }
-  .stop { position: relative; flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; text-align: center; --c: var(--route); }
-  .stop::before { content: ""; position: absolute; top: 8px; right: 50%; width: 100%; height: 6px; background: var(--c); }
+  /* ---- metric strip ---- */
+  .metrics { display: grid; gap: 12px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .metric { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px 12px; }
+  a.metric:hover { border-color: var(--line-2); }
+  .metric .lbl { font-size: 13px; color: var(--muted); }
+  .metric .val { font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+  .metric .val.bad { color: var(--red); }
+  .metric .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spark { width: 100%; height: 30px; margin-top: 8px; display: block; overflow: visible; }
+
+  /* ---- live: visits as route lines, stations you can inspect ---- */
+  .lines { display: grid; gap: 12px; }
+  .line { padding: 14px 16px 12px; }
+  .line-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+  .line-top h3 { font-size: 15px; }
+  .who { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .line-top .end { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); }
+  .clock { font-family: var(--mono); font-size: 13px; color: var(--text); }
+  .progress { height: 3px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: var(--route); border-radius: 2px; transition: width .5s ease; }
+  .now { margin: 8px 0 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now b { color: var(--text); font-weight: 550; }
+  .track { display: flex; align-items: flex-start; overflow-x: auto; padding: 14px 2px 6px; scrollbar-width: thin; }
+  .track-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--browser); margin-top: 2px; }
+  .track-label.http { color: var(--muted); }
+  .stop { position: relative; flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px;
+    padding: 0 0 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r); --c: var(--route); }
+  .stop:hover { background: var(--hover); }
+  .stop::before { content: ""; position: absolute; top: 6px; right: 50%; width: 100%; height: 3px; border-radius: 2px; background: var(--c); opacity: .85; }
   .stop:first-child::before { display: none; }
-  .stop .dot { position: relative; z-index: 1; width: 22px; height: 22px; border-radius: 50%; background: var(--sheet); border: 5px solid var(--c); }
-  .stop.form .dot { width: 34px; border-radius: 11px; }
+  .stop .dot { position: relative; z-index: 1; width: 15px; height: 15px; border-radius: 50%; background: var(--surface); border: 3px solid var(--c); }
+  .stop.form .dot { width: 24px; border-radius: 8px; }
   .stop.bad .dot { background: var(--red); border-color: var(--red); }
   .stop.warn .dot { background: var(--amber); border-color: var(--amber); }
-  .stop.cur .dot { animation: here 1.6s ease-in-out infinite; }
-  @keyframes here { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--c) 25%, transparent); } }
-  .stop .name { font-family: var(--sign); font-size: 14px; line-height: 1.2; margin-top: 7px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .stop .note { font-size: 12px; color: var(--ink-2); }
-  .stop.bad .note { color: var(--red); font-weight: 600; }
+  .stop.cur .dot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, transparent); animation: here 1.8s ease-in-out infinite; }
+  @keyframes here { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--c) 12%, transparent); } }
+  .stop[aria-pressed="true"] { background: var(--raised); }
+  .stop[aria-pressed="true"] .name { color: var(--text); font-weight: 600; }
+  .stop .name { font-family: var(--mono); font-size: 12px; margin-top: 7px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .stop .note { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .stop .note .slow { color: var(--amber); font-weight: 600; }
+  .stop.bad .note .st { color: var(--red); font-weight: 600; }
+  .stop.warn .note .st { color: var(--amber); font-weight: 600; }
+  .stop .checks { font-size: 11px; color: var(--faint); white-space: nowrap; }
+  .stop .checks.bad { color: var(--red); }
   .track.browser .stop { --c: var(--browser); }
-  .more { flex: none; align-self: center; font-family: var(--sign); color: var(--ink-2); padding: 0 10px 18px; }
-  .line-foot { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 6px; }
-  .line-foot b { color: var(--ink); }
+  .line-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); padding-top: 6px; }
+  .line-foot b { color: var(--text); font-weight: 600; }
   .line-foot .bad b { color: var(--red); }
-  .line-foot details { flex-basis: 100%; }
-  .line-foot summary { cursor: pointer; color: var(--ink); }
-  .reqs { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; max-height: 220px; overflow-y: auto; }
-  .reqs li { display: grid; grid-template-columns: 4.5em 3em 4em 1fr; gap: 8px; padding: 1px 0; }
-  .reqs .s { font-weight: 700; color: var(--green); }
+  .inspect { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .inspect-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 13px; }
+  .inspect-head .mono { color: var(--text); font-weight: 600; }
+  .inspect-head .muted { font-size: 12px; }
+  .inspect p { margin: 6px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+  .inspect p.bad { color: var(--red); }
+  .reqs { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; max-height: 210px; overflow-y: auto; }
+  .reqs li { display: grid; grid-template-columns: 3.6em 3.8em 4.4em minmax(0, 1fr); gap: 8px; padding: 3px 6px; border-radius: 4px; }
+  .reqs li:nth-child(odd) { background: color-mix(in srgb, var(--raised) 55%, transparent); }
+  .reqs .k { color: var(--faint); }
+  .reqs .s { font-family: var(--mono); font-weight: 600; color: var(--green); }
   .reqs .s.w { color: var(--amber); }
   .reqs .s.c { color: var(--red); }
-  .reqs .u { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .reqs .ms { text-align: right; color: var(--ink-2); }
-  .idle { border: 2px dashed var(--rule); border-radius: 6px; padding: 18px 20px; }
-  .idle ul { margin: 8px 0 0; padding-left: 20px; }
+  .reqs .u { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .reqs .ms { text-align: right; color: var(--muted); }
+  .idle { padding: 14px 16px; color: var(--muted); font-size: 13px; }
+  .idle b { color: var(--text); font-weight: 550; }
+  .recent { margin-top: 12px; }
+  .recent[hidden] { display: none; }
+  .runrow { display: grid; grid-template-columns: 18px minmax(120px, auto) minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
+    padding: 9px 16px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  .runrow:hover { background: var(--hover); }
+  .runrow .res { font-weight: 700; }
+  .runrow .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .runrow .what .muted { margin-left: 8px; }
+  .runrow .stats { display: flex; gap: 14px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .runrow .stats .bad { color: var(--red); }
+  .minidots { display: flex; align-items: center; gap: 3px; overflow: hidden; }
+  .minidots i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--route); }
+  .minidots i.bad { background: var(--red); } .minidots i.warn { background: var(--amber); } .minidots i.b { background: var(--browser); }
+  .minidots i.b.bad { background: var(--red); }
+  .minidots .gap { width: 8px; }
+  .runrow-card { padding: 0 16px 12px; border-top: 1px dashed var(--line); }
+  .runrow-card .line { padding: 0; border: 0; box-shadow: none; background: none; }
+  .runrow-card .line-top, .runrow-card .now { display: none; } /* the row above already says it */
+  /* ---- tables ---- */
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--hover); }
+  td.num, th.num { text-align: right; }
+  .nowrap { white-space: nowrap; }
+  .sev { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; font-weight: 500; }
+  .sev::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--faint); }
+  .sev.critical { color: var(--red); } .sev.critical::before { background: var(--red); }
+  .sev.warning { color: var(--amber); } .sev.warning::before { background: var(--amber); }
+  .sev.info { color: var(--route); } .sev.info::before { background: var(--route); }
+  .sev.resolved { color: var(--green); } .sev.resolved::before { background: var(--green); }
+  .sum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .tag { display: inline-block; margin-top: 3px; padding: 0 7px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .where { font-family: var(--mono); font-size: 12px; color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr.detail td { background: var(--raised); }
+  .detail-grid { display: grid; gap: 4px 16px; grid-template-columns: max-content 1fr; font-size: 12.5px; }
+  .detail-grid dt { color: var(--muted); }
+  .detail-grid dd { margin: 0; overflow-wrap: anywhere; }
+  pre.det { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); margin: 10px 0 0; padding: 10px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
+  .ok { color: var(--green); } .bad { color: var(--red); }
+  .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
 
-  /* ---- chrome: is the real browser doing anything? ---- */
-  .chrome { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
-  .part { background: var(--sheet); border: 1px solid var(--rule); border-top: 6px solid var(--browser); border-radius: 6px; padding: 16px 18px; min-width: 0; }
-  .part.http { border-top-color: var(--route); }
-  .part.off { border-top-color: var(--rule); }
-  .part-state { display: flex; align-items: center; gap: 9px; margin: 8px 0 4px; }
-  .part-count { font-family: var(--sign); font-size: 30px; line-height: 1; margin: 12px 0 2px; }
-  .part-count small { font-size: 15px; color: var(--ink-2); font-family: var(--body); }
-  .results { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--rule); }
-  .results li { display: grid; grid-template-columns: 1.4em minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
-  .results li:last-child { border-bottom: 0; }
-  .mark { font-weight: 700; color: var(--green); }
-  .mark.bad { color: var(--red); }
-  .results .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .results .why { grid-column: 2 / 4; font-size: 13px; color: var(--red); overflow-wrap: anywhere; }
-  .results time { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+  /* ---- compact lists ---- */
+  .list { list-style: none; margin: 0; padding: 0 16px 8px; }
+  .list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); align-items: baseline; }
+  .list li:first-child { border-top: 0; }
+  .list .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list time, .list .r { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .list .s { grid-column: 1 / -1; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .list .s.bad { color: var(--red); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-  /* ---- issues + side column ---- */
-  .split { display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
-  @media (min-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr) 380px; } }
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  select, input, button { font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 7px 10px; }
-  button { cursor: pointer; font-weight: 600; }
-  button:hover, select:hover, input:hover { border-color: var(--ink-2); }
-  button.go { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-  button.small { padding: 3px 9px; font-size: 13px; }
-  button.danger { color: var(--red); }
-  .issues { list-style: none; margin: 0; padding: 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }
-  .issue { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 16px 12px 18px; border-bottom: 1px solid var(--rule); border-left: 6px solid var(--ink-2); }
-  .issue:last-child { border-bottom: 0; }
-  .issue.critical { border-left-color: var(--red); }
-  .issue.warning { border-left-color: var(--amber); }
-  .issue.info { border-left-color: var(--route); }
-  .issue.resolved { border-left-color: var(--green); opacity: .75; }
-  .issue .sum { font-weight: 500; overflow-wrap: anywhere; }
-  .issue .meta { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; color: var(--ink-2); grid-column: 1; }
-  .issue .sev { font-weight: 700; }
-  .issue.critical .sev { color: var(--red); }
-  .issue.warning .sev { color: var(--amber); }
-  .issue .act { grid-row: 1 / 3; grid-column: 2; align-self: start; }
-  .issue details { grid-column: 1; font-size: 13px; }
-  .issue pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border-radius: 4px; padding: 8px; margin: 6px 0 0; font: 13px/1.45 var(--body); }
-  .empty { padding: 24px; color: var(--ink-2); }
-  .side { display: grid; gap: 32px; align-content: start; padding-top: 32px; }
-  .side section { padding: 0; }
-  .add { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; margin-bottom: 12px; }
-  .add input[type=url], .add button { grid-column: 1 / -1; }
-  .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
-  .list li { padding: 10px 0; border-bottom: 1px solid var(--rule); }
-  .list .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
-  .list .row b { font-family: var(--sign); font-weight: 600; font-size: 16px; }
-  .list .row .right { margin-left: auto; }
-  .list .sub { font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 2px 12px; }
-  .list .err { color: var(--red); }
-  footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
-  footer a { margin-right: 12px; }
+  /* ---- chrome parts ---- */
+  .parts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+  .part-state { display: flex; align-items: flex-start; gap: 9px; padding: 0 16px 12px; font-size: 13px; }
+  .part-state .lamp { margin-top: 6px; }
+  .part-nums { display: flex; gap: 28px; padding: 4px 16px 14px; border-bottom: 1px solid var(--line); }
+  .part-nums div { display: flex; flex-direction: column; }
+  .part-nums b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .part-nums span { font-size: 12px; color: var(--muted); }
+  .mark { display: inline-block; width: 1.4em; font-weight: 700; }
+
+  /* ---- forms ---- */
+  .addrow { display: grid; gap: 8px; grid-template-columns: minmax(220px, 2fr) minmax(120px, 1fr) repeat(3, minmax(130px, 1fr)) auto; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+
+  @media (max-width: 1200px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } .addrow { grid-template-columns: 1fr 1fr; } .addrow .field:first-child, .addrow .btn { grid-column: 1 / -1; } }
+  @media (max-width: 860px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; height: auto; flex-direction: row; align-items: center; overflow-x: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .brand { padding: 0 10px 0 4px; }
+    .nav { display: flex; gap: 2px; }
+    .nav a { white-space: nowrap; }
+    .side-foot { display: none; }
+    .main { padding: 0 14px 40px; }
+    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .side { scrollbar-width: none; }
+    .brand { white-space: nowrap; }
+    .bar { gap: 12px; }
+    #api-sig > span:last-child { display: none; }
+    .track { scrollbar-width: none; }
+  }
   @media (prefers-reduced-motion: reduce) { .stop.cur .dot { animation: none; } }
 </style>
 </head>
 <body>
-<div class="page">
-  <header class="top">
-    <h1>Synth Users</h1>
-    <div class="signal"><span class="lamp" id="api-lamp"></span><span><b>Dashboard</b> <span id="api-state">connecting</span></span></div>
-    <div class="signal"><span class="lamp" id="chrome-lamp"></span><span><b>Chrome</b> <span id="chrome-state">checking</span></span></div>
-  </header>
-
-  <section aria-labelledby="live-title">
-    <div class="head">
-      <h2 id="live-title">On the move</h2>
-      <p class="quiet" id="live-summary" aria-live="polite">connecting to the live feed</p>
-    </div>
-    <div class="lines" id="lines"></div>
-  </section>
-
-  <section aria-labelledby="chrome-title">
-    <div class="head">
-      <h2 id="chrome-title">Chrome</h2>
-      <p class="quiet">Pages and journeys run in a real browser. Results since the dashboard started.</p>
-    </div>
-    <div class="chrome" id="chrome"></div>
-  </section>
-
-  <div class="split">
-    <section aria-labelledby="issues-title">
-      <div class="head">
-        <h2 id="issues-title">Issues</h2>
-        <p class="quiet" id="issues-summary"></p>
-      </div>
-      <div class="filters">
-        <select id="f-status" aria-label="Status">
-          <option value="open">Open</option>
-          <option value="">Open and resolved</option>
-          <option value="resolved">Resolved</option>
-        </select>
-        <select id="f-severity" aria-label="Severity">
-          <option value="">Any severity</option>
-          <option value="critical">Critical</option>
-          <option value="warning">Warning</option>
-          <option value="info">Info</option>
-        </select>
-        <select id="f-type" aria-label="Type"><option value="">Any type</option></select>
-        <select id="f-target" aria-label="Site"><option value="">Any site</option></select>
-        <button class="small" id="resolve-shown" type="button">Resolve listed</button>
-      </div>
-      <ul class="issues" id="issues"></ul>
-    </section>
-
-    <div class="side">
-      <section aria-labelledby="targets-title">
-        <div class="head"><h2 id="targets-title">Sites</h2></div>
-        <form class="add" id="add-form">
-          <input id="t-url" type="url" placeholder="https://example.com" aria-label="Site address" required>
-          <input id="t-name" type="text" placeholder="Name (optional)" aria-label="Name">
-          <select id="t-mode" aria-label="What to run">
-            <option value="both">Explore and journeys</option>
-            <option value="explorer">Explore only</option>
-            <option value="journey">Journeys only</option>
-          </select>
-          <select id="t-interval" aria-label="How often">
-            <option value="">Default schedule</option>
-            <option value="1m">Every minute</option>
-            <option value="5m">Every 5 minutes</option>
-            <option value="10m">Every 10 minutes</option>
-            <option value="30m">Every 30 minutes</option>
-            <option value="1h">Every hour</option>
-          </select>
-          <select id="t-visitors" aria-label="Visitors at once">
-            <option value="1">1 visitor at a time</option>
-            <option value="2">2 at once</option>
-            <option value="3">3 at once</option>
-            <option value="5">5 at once</option>
-          </select>
-          <button class="go" type="submit">Add site</button>
-        </form>
-        <ul class="list" id="targets"></ul>
-      </section>
-
-      <section aria-labelledby="runs-title">
-        <div class="head"><h2 id="runs-title">Recent visits</h2></div>
-        <ul class="list" id="runs"></ul>
-      </section>
-    </div>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Synth Users</div>
+    <nav class="nav" id="nav" aria-label="Views"></nav>
+    <div class="side-foot">Raw data<br><a href="/api/issues">issues</a><a href="/api/runs">visits</a><a href="/api/browser">browser</a><a href="/api/stats">stats</a></div>
+  </aside>
+  <div class="main">
+    <header class="bar">
+      <h1 id="title">Overview</h1>
+      <div class="sig" id="api-sig" title="Dashboard"><span class="lamp" id="api-lamp"></span><span><span class="lbl">Dashboard </span><b id="api-state">connecting</b></span></div>
+      <div class="sig"><span class="lamp" id="chrome-lamp"></span><span><span class="lbl">Chrome </span><b id="chrome-state">checking</b></span></div>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch to light theme"></button>
+    </header>
+    <main id="view"></main>
   </div>
-
-  <footer>
-    Issues are grouped by fingerprint and close by themselves when the check passes again. Raw data:
-    <a href="/api/stats">stats</a><a href="/api/issues">issues</a><a href="/api/targets">sites</a><a href="/api/runs">visits</a><a href="/api/browser">browser</a>
-  </footer>
 </div>
 
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = { stats: null, targets: [], issues: [], runs: [], browser: null };
+const state = { stats: null, targets: [], issues: [], runs: [], browser: null, loaded: false };
+const filters = { status: "open", severity: "", type: "", target: "", q: "" };
+const expanded = new Set();
 
+// ---- helpers ----------------------------------------------------------------
 async function api(path, opts) {
   const res = await fetch(path, opts);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || res.statusText);
   return body;
 }
-
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
-  if (text !== undefined) n.textContent = text;
+  if (text !== undefined && text !== null) n.textContent = text;
   return n;
 }
-
+const ICONS = {
+  overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  issues: '<path d="M12 3 2.5 20h19z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/>',
+  chrome: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.2M9 13.7 4.9 6.6M15 13.7l-4.1 7.1"/>',
+  sites: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  visits: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  desktop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+};
+function icon(name) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = ICONS[name];
+  return s;
+}
 function ago(iso) {
   if (!iso) return "never";
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -270,9 +327,18 @@ function timeEl(iso, text) {
   return t;
 }
 function dur(ms) {
+  if (!isFinite(ms)) return "–";
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.round(ms / 60000)}m`;
+  const m = Math.floor(ms / 60000), s = Math.round((ms % 60000) / 1000);
+  return s ? `${m}m ${s}s` : `${m}m`;
+}
+function parseGoDur(s) {
+  if (typeof s === "number") return s / 1e6;
+  if (typeof s !== "string") return NaN;
+  let ms = 0; const re = /([\d.]+)(h|ms|m|s|µs|us|ns)/g; let m;
+  while ((m = re.exec(s))) ms += +m[1] * { h: 3600e3, m: 60e3, s: 1e3, ms: 1, "µs": 1e-3, us: 1e-3, ns: 1e-6 }[m[2]];
+  return ms;
 }
 function plural(n, one, many) { return `${n} ${n === 1 ? one : (many || one + "s")}`; }
 function shortURL(u, base) {
@@ -282,228 +348,457 @@ function shortURL(u, base) {
     return b && x.host === b.host ? path : x.host + (path === "/" ? "" : path);
   } catch { return u || ""; }
 }
-function link(url, text) {
-  const a = el("a", "", text ?? url); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a;
+function extLink(url, text) {
+  const a = el("a", "ext", text ?? url); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a;
 }
-async function act(fn) { try { await fn(); refresh(); } catch (e) { alert(e.message); } }
-
-// ---- signals --------------------------------------------------------------
-function chromeSignal() {
-  const b = state.browser;
-  const lamp = $("chrome-lamp"), txt = $("chrome-state");
-  if (!b) { lamp.className = "lamp"; txt.textContent = "checking"; return; }
-  const parts = [b.js, b.journeys].filter(p => p.enabled && p.real_browser && p.status);
-  if (!parts.length) { lamp.className = "lamp"; txt.textContent = "not used"; return; }
-  const states = parts.map(p => p.status.state);
-  if (states.includes("unavailable")) { lamp.className = "lamp bad"; txt.textContent = "not reachable"; }
-  else if (states.includes("starting")) { lamp.className = "lamp wait"; txt.textContent = "starting"; }
-  else { lamp.className = "lamp browser"; txt.textContent = "connected"; }
-}
-
-// ---- chrome panel ---------------------------------------------------------
-function renderChrome() {
-  const b = state.browser;
-  const box = $("chrome");
-  if (!b) { box.replaceChildren(el("p", "quiet", "Checking the browser…")); return; }
-  box.replaceChildren(
-    partView(b.js, {
-      title: "JavaScript errors",
-      off: "JavaScript checks are off. Set js.enabled in the config to load pages in Chrome and catch script errors.",
-      unit: ["page loaded", "pages loaded"], failWord: "with errors",
-      none: "No pages loaded yet. A few pages from each visit are loaded once the visit ends.",
-      what: (r) => [shortURL(r.url), r.target_id],
-      why: (r) => r.errors > 1 ? `${r.errors} errors. First: ${r.summary}` : r.summary,
-    }),
-    partView(b.journeys, {
-      title: "Journeys",
-      off: "No journey runner is set up.",
-      http: "Journeys run over plain HTTP, without a browser, so page scripts don't run. Set browser_journey.enabled in the config to replay them in Chrome.",
-      unit: ["journey run", "journeys run"], failWord: "failed",
-      none: "No journeys run yet. They run during each visit to a site that has journeys in its config.",
-      what: (r) => [r.name || shortURL(r.url), r.target_id],
-      why: (r) => r.summary,
-    }),
-  );
-}
-
-function partView(p, copy) {
-  const box = el("article", "part");
-  box.append(el("h3", "", copy.title));
-  if (!p.enabled) { box.classList.add("off"); box.append(el("p", "quiet", copy.off)); return box; }
-  const st = el("div", "part-state"), lamp = el("span", "lamp");
-  if (!p.real_browser) {
-    box.classList.add("http");
-    lamp.className = "lamp ok";
-    st.append(lamp, el("span", "", "Running without a browser"));
-    box.append(st, el("p", "quiet", copy.http));
-  } else {
-    const s = p.status || { state: "ready" };
-    const msg = {
-      ready: `Connected to Chrome (${s.backend})`,
-      starting: `Starting Chrome (${s.backend})…`,
-      unavailable: `Chrome isn't reachable at ${s.backend}. ${s.reason || ""} Checks are skipped until it is.`,
-    }[s.state] || s.state;
-    lamp.className = "lamp " + ({ ready: "browser", starting: "wait", unavailable: "bad" }[s.state] || "");
-    st.append(lamp, el("span", "", msg));
-    box.append(st);
-  }
-  const count = el("div", "part-count", String(p.total));
-  count.append(el("small", "", ` ${p.total === 1 ? copy.unit[0] : copy.unit[1]}` + (p.failed ? `, ${p.failed} ${copy.failWord}` : "")));
-  box.append(count);
-  if (!p.total) { box.append(el("p", "quiet", copy.none)); return box; }
-  box.append(el("p", "quiet", `Last one ${ago(p.recent[0].at)}.`));
-  const ul = el("ul", "results");
-  for (const r of p.recent.slice(0, 6)) {
-    const li = el("li");
-    const mark = el("span", "mark" + (r.failed ? " bad" : ""), r.failed ? "✕" : "✓");
-    mark.setAttribute("aria-label", r.failed ? "failed" : "passed");
-    const [main, target] = copy.what(r);
-    const what = el("span", "what"); what.append(el("b", "", main), ` on ${target}`); what.title = r.url || "";
-    li.append(mark, what, timeEl(r.at));
-    if (r.failed && r.summary) li.append(el("span", "why", copy.why(r)));
-    ul.append(li);
-  }
-  box.append(ul);
-  return box;
-}
-
-// ---- issues ---------------------------------------------------------------
-function renderIssueSummary() {
-  const s = state.stats || {}, sev = s.by_severity || {};
-  const open = s.open_issues ?? 0;
-  const bits = [];
-  if (sev.critical) bits.push(`${sev.critical} critical`);
-  if (sev.warning) bits.push(plural(sev.warning, "warning"));
-  if (sev.info) bits.push(`${sev.info} info`);
-  $("issues-summary").textContent = open
-    ? `${plural(open, "open issue")}: ${bits.join(", ")}. In the last 24 hours: ${plural(s.runs_last_24h ?? 0, "visit")}, ${plural(s.pages_last_24h ?? 0, "page")}.`
-    : `Nothing is broken right now. In the last 24 hours: ${plural(s.runs_last_24h ?? 0, "visit")}, ${plural(s.pages_last_24h ?? 0, "page")}.`;
-}
-
-function fillSelect(sel, items, allLabel) {
-  const cur = sel.value;
-  sel.replaceChildren(el("option", "", allLabel), ...items.map(v => { const o = el("option", "", v); o.value = v; return o; }));
-  sel.options[0].value = "";
-  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
-}
-
+function cell(child, cls) { const td = el("td", cls); td.append(child); return td; }
+function emptyRow(text, cols) { const tr = el("tr"), td = el("td", "empty", text); td.colSpan = cols; tr.append(td); return tr; }
+async function act(fn) { try { await fn(); await refresh(); } catch (e) { alert(e.message); } }
+const SEV_RANK = { critical: 0, warning: 1, info: 2 };
 const TYPE_NAMES = {
   js_error: "JavaScript error", journey_failed: "Journey failed", broken_link: "Broken link", broken_asset: "Broken file",
   http_status: "Error page", slow_response: "Slow page", soft_404: "Page says not found", mixed_content: "Insecure content",
   ssl_expiry: "Certificate expiring", assertion: "Expected text missing",
 };
 const typeName = (t) => TYPE_NAMES[t] || t.replace(/_/g, " ");
+const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
 
-function renderIssues() {
-  const ul = $("issues");
-  const list = state.issues || [];
-  if (!list.length) { ul.replaceChildren(el("li", "empty", "No issues match these filters.")); return; }
-  ul.replaceChildren(...list.map(i => {
-    const li = el("li", `issue ${i.status === "resolved" ? "resolved" : i.severity}`);
-    li.append(el("div", "sum", i.summary));
-    const meta = el("div", "meta");
-    meta.append(el("span", "sev", i.status === "resolved" ? "Resolved" : i.severity[0].toUpperCase() + i.severity.slice(1)),
-      el("span", "", typeName(i.type)), el("span", "", i.target_id));
-    const seen = el("span"); seen.append("first seen ", timeEl(i.first_seen), ", last ", timeEl(i.last_seen));
-    meta.append(seen, el("span", "", plural(i.occurrences, "time")));
-    if (i.url) meta.append(link(i.url, shortURL(i.url)));
-    li.append(meta);
-    if (i.detail) { const d = el("details"); d.append(el("summary", "", "Details"), el("pre", "", i.detail)); li.append(d); }
-    if (i.status === "open") {
-      const b = el("button", "small act", "Resolve");
-      b.onclick = () => act(() => api(`/api/issues/${i.fingerprint}/resolve`, { method: "POST" }));
-      li.append(b);
-    }
-    return li;
-  }));
-}
-
-// ---- side: sites and visits -----------------------------------------------
-function renderTargets() {
-  const ul = $("targets"), list = state.targets || [];
-  if (!list.length) { ul.replaceChildren(el("li", "empty", "No sites yet. Add one above and the synthetic users start visiting it.")); return; }
-  ul.replaceChildren(...list.map(t => {
-    const li = el("li"), row = el("div", "row");
-    row.append(el("b", "", t.name || t.id));
-    const btns = el("span", "right");
-    const run = el("button", "small", "Visit now");
-    run.onclick = () => act(() => api(`/api/targets/${t.id}/run`, { method: "POST" }));
-    const del = el("button", "small danger", "Remove");
-    del.onclick = () => { if (confirm(`Remove ${t.name || t.id}? Its visits stop.`)) act(() => api(`/api/targets/${t.id}`, { method: "DELETE" })); };
-    btns.append(run, " ", del); row.append(btns);
-    const sub = el("div", "sub");
-    sub.append(link(t.start_url), el("span", "", { both: "explore and journeys", explorer: "explore only", journey: "journeys only" }[t.mode || "both"] || t.mode),
-      el("span", "", t.interval ? `every ${t.interval.replace(/0s$/, "").replace(/m0$/, "m")}` : "default schedule"),
-      el("span", "", (t.visitors || 1) > 1 ? `${t.visitors} visitors at once` : "1 visitor"));
-    li.append(row, sub);
-    return li;
-  }));
-}
-
-function renderRuns() {
-  const ul = $("runs"), list = (state.runs || []).slice(0, 12);
-  if (!list.length) { ul.replaceChildren(el("li", "empty", "No visits yet.")); return; }
-  ul.replaceChildren(...list.map(r => {
-    const li = el("li"), row = el("div", "row");
-    row.append(el("b", "", r.target_id), el("span", "quiet", r.persona || ""), timeEl(r.started_at));
-    row.lastChild.classList.add("right");
-    const sub = el("div", "sub");
-    sub.append(el("span", "", plural(r.pages, "page")), el("span", "", plural(r.requests, "request")),
-      el("span", r.new_issues ? "err" : "", plural(r.new_issues, "new issue")), el("span", "", `took ${dur(typeof r.duration === "string" ? parseGoDur(r.duration) : r.duration / 1e6)}`));
-    if (r.error) { const e = el("span", "err", r.error.slice(0, 80)); e.title = r.error; sub.append(e); }
-    li.append(row, sub);
-    return li;
-  }));
-}
-
-function issueFilters() {
-  const p = new URLSearchParams();
-  for (const [id, key] of [["f-status", "status"], ["f-severity", "severity"], ["f-type", "type"], ["f-target", "target"]]) {
-    const v = $(id).value; if (v) p.set(key, v);
+// ---- sparklines ---------------------------------------------------------------
+const SVGNS = "http://www.w3.org/2000/svg";
+function spark(vals, { bars = false, color = "var(--route)", colors = null, label = "" } = {}) {
+  const w = 120, h = 30, svg = document.createElementNS(SVGNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "spark");
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", label);
+  const n = vals.length;
+  if (!n) return svg;
+  const max = Math.max(1, ...vals);
+  if (bars) {
+    const bw = w / n;
+    vals.forEach((v, i) => {
+      const r = document.createElementNS(SVGNS, "rect"), bh = v ? Math.max(3, (v / max) * h) : 2;
+      r.setAttribute("x", i * bw + bw * .12); r.setAttribute("width", bw * .76);
+      r.setAttribute("y", h - bh); r.setAttribute("height", bh); r.setAttribute("rx", 1.2);
+      r.setAttribute("fill", colors ? colors[i] : (v ? color : "var(--line-2)"));
+      svg.append(r);
+    });
+  } else {
+    const pts = vals.map((v, i) => [n === 1 ? w : (i / (n - 1)) * w, h - 2 - (v / max) * (h - 4)]);
+    const area = document.createElementNS(SVGNS, "path");
+    area.setAttribute("d", `M0,${h} L${pts.map(p => p.join(",")).join(" L")} L${w},${h} Z`);
+    area.setAttribute("fill", `color-mix(in srgb, ${color} 14%, transparent)`);
+    const line = document.createElementNS(SVGNS, "polyline");
+    line.setAttribute("points", pts.map(p => p.join(",")).join(" "));
+    line.setAttribute("fill", "none"); line.setAttribute("stroke", color); line.setAttribute("stroke-width", "1.6");
+    line.setAttribute("vector-effect", "non-scaling-stroke"); line.setAttribute("stroke-linejoin", "round");
+    svg.append(area, line);
   }
-  p.set("limit", "100");
-  return p.toString();
+  return svg;
+}
+// hourly counts the last 24 hours, oldest first.
+function hourly(times) {
+  const now = Date.now(), b = new Array(24).fill(0);
+  for (const t of times) { const h = Math.floor((now - Date.parse(t)) / 3600e3); if (h >= 0 && h < 24) b[23 - h]++; }
+  return b;
 }
 
+// ---- theme ---------------------------------------------------------------------
+function paintThemeButton() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  const b = $("theme"); b.replaceChildren(icon(dark ? "sun" : "moon"));
+  b.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme"); b.title = b.getAttribute("aria-label");
+}
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("su-theme", next); } catch {}
+  paintThemeButton(); updateView();
+});
+
+// ---- derived data ----------------------------------------------------------------
+const openIssues = () => state.issues.filter(i => i.status === "open");
+function chromeParts() {
+  const b = state.browser;
+  return b ? [b.js, b.journeys].filter(p => p.enabled && p.real_browser && p.status) : [];
+}
+function signals() {
+  const lamp = $("chrome-lamp"), txt = $("chrome-state");
+  const parts = chromeParts();
+  if (!state.browser) { lamp.className = "lamp"; txt.textContent = "checking"; }
+  else if (!parts.length) { lamp.className = "lamp"; txt.textContent = "not used"; }
+  else {
+    const st = parts.map(p => p.status.state);
+    if (st.includes("unavailable")) { lamp.className = "lamp bad"; txt.textContent = "not reachable"; }
+    else if (st.includes("starting")) { lamp.className = "lamp wait"; txt.textContent = "starting"; }
+    else { lamp.className = "lamp browser"; txt.textContent = "connected"; }
+  }
+}
+
+// ---- nav + router -----------------------------------------------------------------
+const VIEWS = {
+  overview: { title: "Overview", icon: "overview" },
+  issues: { title: "Issues", icon: "issues" },
+  chrome: { title: "Chrome", icon: "chrome" },
+  sites: { title: "Sites", icon: "sites" },
+  visits: { title: "Visits", icon: "visits" },
+};
+let current = "", mounted = null;
+function route() {
+  const name = (location.hash.replace(/^#\/?/, "") || "overview").split("?")[0];
+  const v = VIEWS[name] ? name : "overview";
+  if (v === current) return;
+  current = v;
+  $("title").textContent = VIEWS[v].title;
+  document.title = v === "overview" ? "Synth Users" : `${VIEWS[v].title} · Synth Users`;
+  mounted = VIEW_IMPL[v]();
+  $("view").replaceChildren(mounted.root);
+  paintNav(); updateView();
+  window.scrollTo(0, 0);
+}
+function paintNav() {
+  const open = openIssues().length, crit = openIssues().filter(i => i.severity === "critical").length;
+  $("nav").replaceChildren(...Object.entries(VIEWS).map(([k, v]) => {
+    const a = el("a"); a.href = `#/${k}`;
+    if (k === current) a.setAttribute("aria-current", "page");
+    a.append(icon(v.icon), v.title);
+    if (k === "issues" && state.loaded) a.append(el("span", "count" + (crit ? " hot" : ""), String(open)));
+    return a;
+  }));
+}
+function updateView() { if (mounted && state.loaded) mounted.update(); paintNav(); signals(); }
+window.addEventListener("hashchange", route);
+
+function card(title, sub, end) {
+  const c = el("section", "card"), h = el("div", "card-head");
+  h.append(el("h2", "", title));
+  if (sub) h.append(el("span", "muted", sub));
+  if (end) { end.classList.add("end"); h.append(end); }
+  c.append(h);
+  return c;
+}
+
+// ---- metric strip -------------------------------------------------------------------
+function metric(href, lbl, val, sub, chart, bad) {
+  const a = el("a", "card metric"); a.href = href;
+  a.append(el("span", "lbl", lbl), el("span", "val" + (bad ? " bad" : ""), val), el("span", "sub", sub), chart);
+  return a;
+}
+function metricsView() {
+  const s = state.stats || {}, sev = s.by_severity || {}, open = s.open_issues ?? 0;
+  const newPerHour = hourly(state.issues.map(i => i.first_seen));
+  const visitsPerHour = hourly(state.runs.map(r => r.started_at));
+  const durs = state.runs.slice(0, 30).reverse().map(r => parseGoDur(r.duration)).filter(isFinite);
+  const sorted = [...durs].sort((a, b) => a - b), median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : NaN;
+  const b = state.browser || { js: {}, journeys: {} };
+  const strip = (p) => (p.recent || []).slice(0, 20).reverse();
+  // Fixed 20 slots, newest on the right, so a few results don't stretch into slabs.
+  const slots = (list, color, label) => {
+    const pad = Array(20 - list.length).fill(null).concat(list);
+    return spark(pad.map(r => r ? 1 : .25), { bars: true, colors: pad.map(r => !r ? "var(--line-2)" : r.failed ? "var(--red)" : color), label });
+  };
+  const js = strip(b.js), jr = strip(b.journeys);
+  const passed = jr.filter(r => !r.failed).length;
+  return [
+    metric("#/issues", "Open issues", String(open), open ? [sev.critical && `${sev.critical} critical`, sev.warning && plural(sev.warning, "warning")].filter(Boolean).join(", ") : "nothing broken",
+      spark(newPerHour, { bars: true, color: "var(--red)", label: "New issues per hour, last 24 hours" }), sev.critical > 0),
+    metric("#/visits", "Visits, 24h", String(s.runs_last_24h ?? 0), `${plural(s.pages_last_24h ?? 0, "page")} read`,
+      spark(visitsPerHour, { bars: true, label: "Visits per hour, last 24 hours" })),
+    metric("#/visits", "Visit time", dur(median), `median of the last ${plural(durs.length, "visit")}`,
+      spark(durs, { label: "Duration of recent visits" })),
+    b.js.enabled ? metric("#/chrome", "Pages in Chrome", String(b.js.total || 0), b.js.total ? `${b.js.failed} with JavaScript errors` : "none loaded yet",
+      slots(js, "var(--browser)", "Recent pages loaded in Chrome, red with errors"), false)
+      : metric("#/chrome", "Pages in Chrome", "Off", "JavaScript checks are off", spark([])),
+    b.journeys.enabled ? metric("#/chrome", "Journeys", jr.length ? `${Math.round(100 * passed / jr.length)}%` : "–", jr.length ? `${passed} of ${jr.length} recent passed${b.journeys.real_browser ? ", in Chrome" : ""}` : "none run yet",
+      slots(jr, "var(--green)", "Recent journeys, red failed"), jr.length > 0 && passed < jr.length)
+      : metric("#/chrome", "Journeys", "Off", "no journey runner", spark([])),
+  ];
+}
+
+// ---- views ----------------------------------------------------------------------------
+const VIEW_IMPL = {
+  overview() {
+    const root = el("div"), metrics = el("div", "metrics");
+    const liveSec = el("div", "section"), liveH = el("h2", "", "Live");
+    const liveSub = el("span", "muted", ""); liveSub.id = "live-sub"; liveH.append(liveSub);
+    const lines = el("div", "lines"); lines.id = "lines";
+    const recent = card("Just finished", "visits from the last 5 minutes"); recent.classList.add("recent"); recent.id = "recent"; recent.hidden = true;
+    const recentList = el("div"); recentList.id = "recent-list"; recent.append(recentList);
+    liveSec.append(liveH, lines, recent);
+    const g = el("div", "grid2 section");
+    const att = card("Needs attention", "", Object.assign(el("a", "btn ghost sm", "All issues"), { href: "#/issues" }));
+    const attList = el("ul", "list"); att.append(attList);
+    const chr = card("Chrome", "", Object.assign(el("a", "btn ghost sm", "Details"), { href: "#/chrome" }));
+    const chrBody = el("div"); chr.append(chrBody);
+    g.append(att, chr);
+    root.append(metrics, liveSec, g);
+    return {
+      root,
+      update() {
+        metrics.replaceChildren(...metricsView());
+        liveSub.textContent = liveSummary();
+        paintLive();
+        const top = openIssues().sort((a, b) => (SEV_RANK[a.severity] - SEV_RANK[b.severity]) || Date.parse(b.last_seen) - Date.parse(a.last_seen)).slice(0, 7);
+        attList.replaceChildren(...(top.length ? top.map(i => {
+          const li = el("li"), t = el("a", "t"); t.href = "#/issues"; t.title = i.summary;
+          t.append(el("span", `sev ${i.severity}`, ""), " ", i.summary);
+          li.append(t, timeEl(i.last_seen));
+          const s = el("span", "s"); s.append(`${typeName(i.type)} on ${i.target_id}, ${plural(i.occurrences, "time")}`); li.append(s);
+          return li;
+        }) : [el("li", "empty", "Nothing is broken right now.")]));
+        chrBody.replaceChildren(...chromeCompact());
+      },
+    };
+  },
+
+  issues() {
+    const root = el("div"), c = el("section", "card");
+    const tb = el("div", "toolbar");
+    const segStatus = seg([["open", "Open"], ["resolved", "Resolved"], ["", "All"]], "status", "Status");
+    const segSev = seg([["", "Any severity"], ["critical", "Critical"], ["warning", "Warning"], ["info", "Info"]], "severity", "Severity");
+    const selType = el("select", "field"), selSite = el("select", "field");
+    selType.setAttribute("aria-label", "Type"); selSite.setAttribute("aria-label", "Site");
+    selType.onchange = () => { filters.type = selType.value; update(); };
+    selSite.onchange = () => { filters.target = selSite.value; update(); };
+    const search = el("label", "search"), q = el("input", "field");
+    q.type = "search"; q.placeholder = "Search issues"; q.value = filters.q; q.setAttribute("aria-label", "Search issues");
+    q.oninput = () => { filters.q = q.value; update(); };
+    search.append(icon("search"), q);
+    const resolveAll = el("button", "btn sm end", "Resolve listed"); resolveAll.type = "button";
+    resolveAll.onclick = async () => {
+      const open = shown().filter(i => i.status === "open");
+      if (!open.length || !confirm(`Resolve ${plural(open.length, "listed issue")}?`)) return;
+      for (const i of open) { try { await api(`/api/issues/${i.fingerprint}/resolve`, { method: "POST" }); } catch (e) { alert(e.message); break; } }
+      refresh();
+    };
+    tb.append(segStatus.node, segSev.node, selType, selSite, search, resolveAll);
+    const count = el("div", "muted"); count.style.cssText = "padding:8px 16px 0;font-size:12px";
+    const wrap = el("div", "tablewrap"), table = el("table"), body = el("tbody");
+    table.innerHTML = `<thead><tr><th>Severity</th><th>Issue</th><th>Site</th><th>Where</th><th>Last seen</th><th class="num">Times</th><th><span class="sr">Actions</span></th></tr></thead>`;
+    table.append(body); wrap.append(table);
+    c.append(tb, count, wrap); root.append(c);
+
+    function shown() {
+      const q = filters.q.trim().toLowerCase();
+      return state.issues.filter(i => (!filters.status || i.status === filters.status) && (!filters.severity || i.severity === filters.severity)
+        && (!filters.type || i.type === filters.type) && (!filters.target || i.target_id === filters.target)
+        && (!q || `${i.summary} ${i.url} ${i.type} ${i.target_id}`.toLowerCase().includes(q)))
+        .sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || (SEV_RANK[a.severity] - SEV_RANK[b.severity]) || Date.parse(b.last_seen) - Date.parse(a.last_seen));
+    }
+    function fill(sel, items, all, cur, name) {
+      sel.replaceChildren(Object.assign(el("option", "", all), { value: "" }), ...items.map(v => Object.assign(el("option", "", name ? name(v) : v), { value: v })));
+      sel.value = items.includes(cur) ? cur : "";
+    }
+    function update() {
+      segStatus.paint(); segSev.paint();
+      fill(selType, [...new Set(state.issues.map(i => i.type))].sort(), "Any type", filters.type, typeName);
+      fill(selSite, state.targets.map(t => t.id).sort(), "Any site", filters.target);
+      const list = shown();
+      count.textContent = `${plural(list.length, "issue")}${list.length >= 500 ? " (showing the newest 500)" : ""}`;
+      if (!list.length) { body.replaceChildren(emptyRow(filters.status === "open" && !filters.q ? "Nothing is broken right now." : "No issues match these filters.", 7)); return; }
+      const rows = [];
+      for (const i of list) {
+        const tr = el("tr", "row"); tr.tabIndex = 0; tr.setAttribute("aria-expanded", expanded.has(i.fingerprint));
+        const toggle = () => { expanded.has(i.fingerprint) ? expanded.delete(i.fingerprint) : expanded.add(i.fingerprint); update(); };
+        tr.onclick = (e) => { if (!e.target.closest("button, a")) toggle(); };
+        tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+        const tdSev = el("td"); tdSev.append(el("span", `sev ${i.status === "resolved" ? "resolved" : i.severity}`, i.status === "resolved" ? "Resolved" : cap(i.severity)));
+        const tdIss = el("td"); tdIss.append(el("div", "sum", i.summary), el("span", "tag", typeName(i.type)));
+        const tdWhere = el("td"); tdWhere.append(el("div", "where", i.url ? shortURL(i.url) : "–"));
+        const tdSeen = el("td"); tdSeen.append(timeEl(i.last_seen)); tdSeen.style.whiteSpace = "nowrap";
+        const tdAct = el("td");
+        if (i.status === "open") {
+          const b = el("button", "btn sm", ""); b.type = "button"; b.append(icon("check"), "Resolve");
+          b.onclick = () => act(() => api(`/api/issues/${i.fingerprint}/resolve`, { method: "POST" }));
+          tdAct.append(b);
+        }
+        tr.append(tdSev, tdIss, el("td", "nowrap", i.target_id), tdWhere, tdSeen, el("td", "num", String(i.occurrences)), tdAct);
+        rows.push(tr);
+        if (expanded.has(i.fingerprint)) {
+          const d = el("tr", "detail"), td = el("td"); td.colSpan = 7;
+          const dl = el("dl", "detail-grid");
+          const add = (k, v) => { dl.append(el("dt", "", k)); const dd = el("dd"); dd.append(v); dl.append(dd); };
+          add("Summary", i.summary);
+          if (i.url) add("Address", extLink(i.url));
+          const seen = el("span"); seen.append("first ", timeEl(i.first_seen), ", last ", timeEl(i.last_seen)); add("Seen", seen);
+          if (i.resolved_at) add("Resolved", timeEl(i.resolved_at));
+          td.append(dl);
+          if (i.detail) td.append(el("pre", "det", i.detail));
+          d.append(td); rows.push(d);
+        }
+      }
+      body.replaceChildren(...rows);
+    }
+    function seg(opts, key, label) {
+      const node = el("div", "seg"); node.setAttribute("role", "group"); node.setAttribute("aria-label", label);
+      const btns = opts.map(([v, t]) => { const b = el("button", "", t); b.type = "button"; b.onclick = () => { filters[key] = v; update(); }; node.append(b); return [v, b]; });
+      return { node, paint() { for (const [v, b] of btns) b.setAttribute("aria-pressed", filters[key] === v); } };
+    }
+    return { root, update };
+  },
+
+  chrome() {
+    const root = el("div", "parts");
+    return { root, update() { root.replaceChildren(...chromeFull()); } };
+  },
+
+  sites() {
+    const root = el("div"), c = card("Sites", "where the synthetic users go");
+    const form = el("form", "addrow");
+    form.innerHTML = `<input class="field" name="url" type="url" placeholder="https://example.com" aria-label="Site address" required>
+      <input class="field" name="name" type="text" placeholder="Name (optional)" aria-label="Name">
+      <select class="field" name="mode" aria-label="What to run"><option value="both">Explore and journeys</option><option value="explorer">Explore only</option><option value="journey">Journeys only</option></select>
+      <select class="field" name="interval" aria-label="How often"><option value="">Default schedule</option><option value="1m">Every minute</option><option value="5m">Every 5 minutes</option><option value="10m">Every 10 minutes</option><option value="30m">Every 30 minutes</option><option value="1h">Every hour</option></select>
+      <select class="field" name="visitors" aria-label="Visitors at once"><option value="1">1 visitor at a time</option><option value="2">2 at once</option><option value="3">3 at once</option><option value="5">5 at once</option></select>
+      <button class="btn primary" type="submit">Add site</button>`;
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const f = new FormData(form);
+      act(async () => {
+        await api("/api/targets", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ start_url: f.get("url"), name: f.get("name"), mode: f.get("mode"), interval: f.get("interval"), visitors: +f.get("visitors") }) });
+        form.reset();
+      });
+    };
+    const wrap = el("div", "tablewrap"), table = el("table"), body = el("tbody");
+    table.innerHTML = `<thead><tr><th>Site</th><th>Address</th><th>Runs</th><th>Schedule</th><th>Visitors</th><th>Last visit</th><th><span class="sr">Actions</span></th></tr></thead>`;
+    table.append(body); wrap.append(table); c.append(form, wrap); root.append(c);
+    return {
+      root,
+      update() {
+        if (!state.targets.length) { body.replaceChildren(emptyRow("No sites yet. Add one above and the synthetic users start visiting it.", 7)); return; }
+        body.replaceChildren(...state.targets.map(t => {
+          const tr = el("tr"), last = state.runs.find(r => r.target_id === t.id);
+          const name = el("td"); name.append(el("b", "", t.name || t.id)); if (t.name && t.name !== t.id) name.append(el("div", "muted", t.id));
+          const addr = el("td"); const a = extLink(t.start_url, shortURL(t.start_url)); a.classList.add("mono"); addr.append(a);
+          const acts = el("td"); acts.style.whiteSpace = "nowrap";
+          const run = el("button", "btn sm", "Visit now"); run.type = "button";
+          run.onclick = () => act(() => api(`/api/targets/${t.id}/run`, { method: "POST" }));
+          const del = el("button", "btn sm ghost danger", "Remove"); del.type = "button";
+          del.onclick = () => { if (confirm(`Remove ${t.name || t.id}? Its visits stop.`)) act(() => api(`/api/targets/${t.id}`, { method: "DELETE" })); };
+          acts.append(run, " ", del);
+          tr.append(name, addr, el("td", "", { both: "Explore and journeys", explorer: "Explore only", journey: "Journeys only" }[t.mode || "both"] || t.mode),
+            el("td", "muted", t.interval ? `every ${t.interval.replace(/0s$/, "").replace(/m0$/, "m")}` : "default"),
+            el("td", "muted", String(t.visitors || 1)), last ? cell(timeEl(last.started_at)) : el("td", "muted", "not yet"), acts);
+          return tr;
+        }));
+      },
+    };
+  },
+
+  visits() {
+    const root = el("div"), c = card("Recent visits", "");
+    const sub = c.querySelector(".muted");
+    const wrap = el("div", "tablewrap"), table = el("table"), body = el("tbody");
+    table.innerHTML = `<thead><tr><th>Started</th><th>Site</th><th>Visitor</th><th class="num">Pages</th><th class="num">Requests</th><th class="num">New issues</th><th class="num">Took</th><th>Result</th></tr></thead>`;
+    table.append(body); wrap.append(table); c.append(wrap); root.append(c);
+    return {
+      root,
+      update() {
+        sub.textContent = `the latest ${plural(state.runs.length, "visit")}`;
+        if (!state.runs.length) { body.replaceChildren(emptyRow("No visits yet.", 8)); return; }
+        body.replaceChildren(...state.runs.map(r => {
+          const tr = el("tr"), res = el("td");
+          if (r.error) { const e = el("span", "bad", r.error.length > 70 ? r.error.slice(0, 70) + "…" : r.error); e.title = r.error; res.append(e); }
+          else res.append(el("span", "ok", "Completed"));
+          const st = el("td"); st.append(timeEl(r.started_at)); st.style.whiteSpace = "nowrap";
+          tr.append(st, el("td", "nowrap", r.target_id), el("td", "muted nowrap", r.persona || "–"), el("td", "num", String(r.pages)), el("td", "num", String(r.requests)),
+            el("td", "num" + (r.new_issues ? " bad" : ""), String(r.new_issues)), el("td", "num", dur(parseGoDur(r.duration))), res);
+          return tr;
+        }));
+      },
+    };
+  },
+};
+
+// ---- chrome panels ------------------------------------------------------------------------
+const PART_COPY = {
+  js: {
+    title: "JavaScript errors", off: "JavaScript checks are off. Set js.enabled in the config to load pages in Chrome and catch script errors.",
+    unit: "pages loaded", failWord: "with errors", none: "No pages loaded yet. A few pages from each visit are loaded once the visit ends.",
+    what: (r) => shortURL(r.url), why: (r) => r.errors > 1 ? `${r.errors} errors. First: ${r.summary}` : r.summary,
+  },
+  journeys: {
+    title: "Journeys", off: "No journey runner is set up.",
+    http: "Journeys run over plain HTTP, without a browser, so page scripts don't run. Set browser_journey.enabled in the config to replay them in Chrome.",
+    unit: "journeys run", failWord: "failed", none: "No journeys run yet. They run during each visit to a site that has journeys in its config.",
+    what: (r) => r.name || shortURL(r.url), why: (r) => r.summary,
+  },
+};
+function stateLine(p, copy) {
+  const row = el("div", "part-state"), lamp = el("span", "lamp");
+  if (!p.real_browser) { lamp.className = "lamp ok"; row.append(lamp, el("span", "", copy.http)); return row; }
+  const s = p.status || { state: "ready" };
+  lamp.className = "lamp " + ({ ready: "browser", starting: "wait", unavailable: "bad" }[s.state] || "");
+  row.append(lamp, el("span", "", {
+    ready: `Connected to Chrome at ${s.backend.replace(/^(remote|local) /, "")}`,
+    starting: `Starting Chrome at ${s.backend.replace(/^(remote|local) /, "")}`,
+    unavailable: `Chrome isn't reachable at ${s.backend.replace(/^(remote|local) /, "")}. ${s.reason || ""} Checks are skipped until it is.`,
+  }[s.state] || s.state));
+  return row;
+}
+function resultList(p, copy, n) {
+  const ul = el("ul", "list");
+  for (const r of (p.recent || []).slice(0, n)) {
+    const li = el("li"), t = el("span", "t");
+    const mark = el("span", "mark " + (r.failed ? "bad" : "ok"), r.failed ? "✕" : "✓"); mark.setAttribute("aria-label", r.failed ? "failed" : "passed");
+    const what = el("span", "mono", copy.what(r)); what.title = r.url || "";
+    t.append(mark, what, el("span", "muted", ` on ${r.target_id}`));
+    li.append(t, timeEl(r.at));
+    if (r.failed && r.summary) li.append(el("span", "s bad", copy.why(r)));
+    ul.append(li);
+  }
+  return ul;
+}
+function chromeFull() {
+  const b = state.browser;
+  if (!b) return [el("p", "muted", "Checking the browser…")];
+  return [["js", b.js], ["journeys", b.journeys]].map(([k, p]) => {
+    const copy = PART_COPY[k], c = card(copy.title, p.enabled && p.total ? `last one ${ago(p.recent[0].at)}` : "");
+    if (!p.enabled) { c.append(el("p", "part-state muted", copy.off)); return c; }
+    c.append(stateLine(p, copy));
+    const nums = el("div", "part-nums");
+    const num = (v, l) => { const d = el("div"); d.append(el("b", "", String(v)), el("span", "", l)); return d; };
+    nums.append(num(p.total, copy.unit), num(p.failed, copy.failWord), num(p.total - p.failed, k === "js" ? "clean" : "passed"));
+    c.append(nums);
+    c.append(p.total ? resultList(p, copy, 20) : el("p", "part-state muted", copy.none));
+    return c;
+  });
+}
+function chromeCompact() {
+  const b = state.browser;
+  if (!b) return [el("p", "part-state muted", "Checking the browser…")];
+  const out = [];
+  for (const [k, p] of [["js", b.js], ["journeys", b.journeys]]) {
+    const copy = PART_COPY[k];
+    if (!p.enabled) { out.push(el("p", "part-state muted", `${copy.title}: off`)); continue; }
+    const head = el("div", "part-state");
+    const lamp = el("span", "lamp " + (!p.real_browser ? "ok" : ({ ready: "browser", starting: "wait", unavailable: "bad" }[p.status?.state] || "")));
+    const txt = el("span"); txt.append(el("b", "", copy.title), ` ${p.total} ${copy.unit}${p.failed ? `, ${p.failed} ${copy.failWord}` : ""}${p.real_browser ? "" : " (no browser)"}`);
+    head.append(lamp, txt); out.push(head);
+    if (p.total) out.push(resultList(p, copy, 3));
+  }
+  return out;
+}
+
+// ---- data refresh ---------------------------------------------------------------------------
 async function refresh() {
   try {
     const [stats, targets, issues, runs, browser] = await Promise.all([
-      api("/api/stats"), api("/api/targets"), api("/api/issues?" + issueFilters()), api("/api/runs?limit=50"), api("/api/browser"),
+      api("/api/stats"), api("/api/targets"), api("/api/issues?status=&limit=500"), api("/api/runs?limit=200"), api("/api/browser"),
     ]);
-    Object.assign(state, { stats, targets, issues, runs, browser });
+    Object.assign(state, { stats, targets: targets || [], issues: issues || [], runs: runs || [], browser, loaded: true });
     $("api-lamp").className = "lamp ok"; $("api-state").textContent = "connected";
-    fillSelect($("f-type"), Object.keys(stats.by_type || {}).sort(), "Any type");
-    fillSelect($("f-target"), targets.map(t => t.id).sort(), "Any site");
-    renderIssueSummary(); renderIssues(); renderTargets(); renderRuns(); renderChrome(); chromeSignal();
   } catch (e) {
-    $("api-lamp").className = "lamp bad"; $("api-state").textContent = "unreachable: " + e.message;
+    $("api-lamp").className = "lamp bad"; $("api-state").textContent = "unreachable";
+    $("api-state").title = e.message;
   }
+  updateView();
 }
 
-$("add-form").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  const body = { start_url: $("t-url").value, name: $("t-name").value, mode: $("t-mode").value,
-    interval: $("t-interval").value, visitors: +$("t-visitors").value };
-  act(async () => {
-    await api("/api/targets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    $("add-form").reset();
-  });
-});
-for (const id of ["f-status", "f-severity", "f-type", "f-target"]) $(id).addEventListener("change", refresh);
-$("resolve-shown").addEventListener("click", async () => {
-  const open = (state.issues || []).filter(i => i.status === "open");
-  if (!open.length || !confirm(`Resolve ${plural(open.length, "listed issue")}?`)) return;
-  for (const i of open) {
-    try { await api(`/api/issues/${i.fingerprint}/resolve`, { method: "POST" }); } catch (e) { alert(e.message); break; }
-  }
-  refresh();
-});
-
-// ---- live: /api/live streams each request, journey and browser check -----
+// ---- live: /api/live streams each request, journey and browser check ------------------------
+// Each visit is a route: HTTP pages are stations, and each station keeps the
+// requests made from it, so clicking it shows what happened on that page.
 const live = { runs: new Map(), lastSeq: 0, connected: false };
-const KEEP_DONE_MS = 60000;   // finished visits stay on the map this long
-const LOG_ROWS = 40, STOPS = 9;
-
+const KEEP_DONE_MS = 5 * 60000, KEEP_DONE_MAX = 8, STOP_REQS = 80, SLOW_MS = 3000;
 function statusClass(ev) {
   if (ev.error || !ev.status || ev.status >= 500) return "c";
   return ev.status >= 400 ? "w" : "";
@@ -512,167 +807,251 @@ function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
-function parseGoDur(s) {
-  if (typeof s !== "string") return 0;
-  let ms = 0; const re = /([\d.]+)(h|ms|m|s)/g; let m;
-  while ((m = re.exec(s))) ms += +m[1] * { h: 3600e3, m: 60e3, s: 1e3, ms: 1 }[m[2]];
-  return ms;
-}
-
+const isPhone = (p = "") => /iphone|android|mobile/i.test(p);
 function onLive(ev) {
   if (ev.seq <= live.lastSeq) return;   // replayed on reconnect
   live.lastSeq = ev.seq;
   let r = live.runs.get(ev.run_id);
   if (!r) {
     if (ev.kind !== "run_start") return; // visit began before our backlog window
-    r = { id: ev.run_id, target: ev.target_id, persona: ev.persona, mode: ev.mode, start: ev.url,
-          started: Date.parse(ev.time), ended: 0, stops: [], bstops: [], log: [], pages: 0, reqs: 0, bad: 0, issues: 0, run: null, last: null };
+    r = { id: ev.run_id, target: ev.target_id, persona: ev.persona, mode: ev.mode, start: ev.url, started: Date.parse(ev.time),
+          ended: 0, stops: [], bstops: [], pages: 0, reqs: 0, bad: 0, issues: 0, run: null, last: null, sel: null, open: false };
     live.runs.set(ev.run_id, r);
   }
   r.lastAt = Date.parse(ev.time);
   const sc = statusClass(ev);
   if (ev.kind === "page" || ev.kind === "form") {
-    r.pages++; r.reqs++; r.probes = 0;
-    r.stops.push({ label: shortURL(ev.url, r.start), title: ev.url, form: ev.kind === "form",
-      cls: sc === "c" ? "bad" : sc === "w" ? "warn" : "", note: ev.error ? "error" : String(ev.status) });
+    r.pages++; r.reqs++;
+    r.stops.push({ label: shortURL(ev.url, r.start), url: ev.url, form: ev.kind === "form", cls: sc === "c" ? "bad" : sc === "w" ? "warn" : "",
+      status: ev.error ? "error" : String(ev.status), ms: ev.latency_ms || 0, reqs: [ev], checks: 0, broken: 0 });
   } else if (ev.kind === "probe") {
-    r.reqs++; r.probes = (r.probes || 0) + 1;
+    r.reqs++;
+    const s = r.stops[r.stops.length - 1];
+    if (s) { s.checks++; if (sc) s.broken++; if (s.reqs.length < STOP_REQS) s.reqs.push(ev); }
   } else if (ev.kind === "issue") {
     r.issues++;
   } else if (ev.kind === "journey") {
-    r.bstops.push({ label: ev.name || "journey", title: ev.failed ? ev.summary : `journey ${ev.name} passed`, form: true,
-      cls: ev.failed ? "bad" : "", note: ev.failed ? "failed" : "passed", browser: ev.browser });
+    r.bstops.push({ label: ev.name || "journey", url: ev.url, form: true, cls: ev.failed ? "bad" : "", status: ev.failed ? "failed" : "passed",
+      detail: ev.failed ? ev.summary : `Every step of journey ${ev.name} passed${ev.browser ? " in Chrome" : ""}.`, failed: ev.failed, browser: ev.browser, journey: true });
   } else if (ev.kind === "js_check") {
-    r.bstops.push({ label: shortURL(ev.url, r.start), title: ev.failed ? ev.summary : "no JavaScript errors",
-      cls: ev.failed ? "bad" : "", note: ev.failed ? (ev.count ? plural(ev.count, "error") : "not checked") : "clean", browser: true });
+    r.bstops.push({ label: shortURL(ev.url, r.start), url: ev.url, cls: ev.failed ? "bad" : "", status: ev.failed ? (ev.count ? plural(ev.count, "error") : "not checked") : "clean",
+      detail: ev.failed ? ev.summary : "Loaded in Chrome with no JavaScript errors.", failed: ev.failed, browser: true });
   } else if (ev.kind === "run_end") {
     r.ended = Date.parse(ev.time); r.run = ev.run;
     if (ev.run) { r.pages = ev.run.pages; r.reqs = ev.run.requests; } // engine totals are authoritative
   }
   if ((ev.kind === "page" || ev.kind === "probe" || ev.kind === "form") && sc) r.bad++;
-  if (ev.kind === "page" || ev.kind === "probe" || ev.kind === "form") { r.log.unshift(ev); if (r.log.length > LOG_ROWS) r.log.pop(); }
   r.last = ev; r.dirty = true;
   if (["run_end", "issue", "run_start", "journey", "js_check"].includes(ev.kind)) scheduleRefresh();
 }
-
 let refreshTimer = 0;
 function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 400); }
 
 function nowLine(r) {
-  const ev = r.last;
+  const ev = r.last, p = el("p", "now");
+  const say = (...parts) => { p.append(...parts); return p; };
+  const b = (t) => el("b", "", t);
   if (r.ended) {
     const n = r.run ? r.run.new_issues : r.issues;
-    return `Finished in ${clock(r.ended - r.started)}: ${plural(r.pages, "page")}, ${plural(r.reqs, "request")}, ${plural(n, "new issue")}.`;
+    return say(`Finished in ${clock(r.ended - r.started)}: ${plural(r.pages, "page")}, ${plural(r.reqs, "request")}, ${plural(n, "new issue")}.`);
   }
-  if (!ev || ev.kind === "run_start") return `Arriving at ${shortURL(r.start)}`;
+  if (!ev || ev.kind === "run_start") return say("Arriving at ", b(shortURL(r.start)));
   const page = r.stops.length ? r.stops[r.stops.length - 1].label : "the page";
   const idle = Math.floor((Date.now() - r.lastAt) / 1000);
   switch (ev.kind) {
-    case "page": return `On ${page}, got ${ev.error ? "an error" : ev.status}`;
-    case "form": return `Sent a form, got ${ev.error ? "an error" : ev.status}`;
-    case "probe": return idle >= 2 ? `Reading ${page} (${idle}s)` : `Checking links and files on ${page}: ${r.probes} so far`;
-    case "issue": return `Found a problem: ${ev.summary}`;
-    case "journey": return ev.browser ? `Replayed journey ${ev.name} in Chrome: ${ev.failed ? "failed" : "passed"}` : `Ran journey ${ev.name}: ${ev.failed ? "failed" : "passed"}`;
-    case "js_check": return `Loaded ${shortURL(ev.url, r.start)} in Chrome: ${ev.failed ? ev.summary : "no JavaScript errors"}`;
+    case "page": return say("Opened ", b(page), `, got ${ev.error ? "an error" : ev.status}`);
+    case "form": return say("Sent a form, got ", b(ev.error ? "an error" : String(ev.status)));
+    case "probe": return idle >= 2 ? say("Reading ", b(page), ` for ${idle}s`) : say("Checking links and files on ", b(page), `: ${r.stops.at(-1)?.checks || 0} so far`);
+    case "issue": return say("Found a problem: ", b(ev.summary));
+    case "journey": return say(ev.browser ? "Replayed journey " : "Ran journey ", b(ev.name), ev.browser ? " in Chrome: " : ": ", ev.failed ? "failed" : "passed");
+    case "js_check": return say("Loaded ", b(shortURL(ev.url, r.start)), " in Chrome: ", ev.failed ? ev.summary : "no JavaScript errors");
   }
-  return "";
+  return p;
 }
-
-function trackView(stops, browser, current) {
+// selected returns the stop being inspected: the clicked one, else the newest.
+function selected(r) {
+  if (r.sel) return r.sel;
+  if (r.bstops.length) return { b: true, i: r.bstops.length - 1 };
+  if (r.stops.length) return { b: false, i: r.stops.length - 1 };
+  return null;
+}
+function trackView(r, stops, browser) {
   const t = el("div", "track" + (browser ? " browser" : ""));
-  t.setAttribute("role", "list");
-  const shown = stops.slice(-STOPS);
-  if (stops.length > shown.length) t.append(el("span", "more", `${stops.length - shown.length} earlier`));
-  shown.forEach((s, i) => {
-    const stop = el("div", `stop ${s.cls}${s.form ? " form" : ""}${current && i === shown.length - 1 ? " cur" : ""}`);
-    stop.setAttribute("role", "listitem"); stop.title = s.title || "";
-    stop.append(el("span", "dot"), el("span", "name", s.label), el("span", "note", s.note));
-    t.append(stop);
+  const sel = selected(r), live = !r.ended;
+  stops.forEach((s, i) => {
+    const isSel = sel && sel.b === browser && sel.i === i;
+    const isCur = live && i === stops.length - 1 && (browser || !r.bstops.length);
+    const b = el("button", `stop ${s.cls}${s.form ? " form" : ""}${isCur ? " cur" : ""}`);
+    b.type = "button"; b.setAttribute("aria-pressed", isSel);
+    b.setAttribute("aria-label", `${s.label}, ${s.status}${s.ms >= 1000 ? `, ${dur(s.ms)}` : ""}${s.checks ? `, ${s.checks} checks, ${s.broken} broken` : ""}`);
+    b.onclick = () => { r.sel = isSel && r.sel ? null : { b: browser, i }; r.dirty = true; paintLive(); };
+    const note = el("span", "note"); note.append(el("span", "st", s.status));
+    if (s.ms >= 1000) note.append(" ", el("span", s.ms >= SLOW_MS ? "slow" : "", dur(s.ms)));
+    b.append(el("span", "dot"), el("span", "name", s.label), note);
+    if (!browser) b.append(el("span", "checks" + (s.broken ? " bad" : ""), s.broken ? `${s.broken} of ${s.checks} broken` : s.checks ? plural(s.checks, "check") : " "));
+    b.title = s.url || s.label;
+    t.append(b);
   });
   return t;
 }
-
+function inspectView(r) {
+  const sel = selected(r), box = el("div", "inspect");
+  if (!sel) return box;
+  const s = (sel.b ? r.bstops : r.stops)[sel.i];
+  if (!s) return box;
+  const head = el("div", "inspect-head");
+  head.append(el("span", "mono", s.label));
+  if (sel.b) {
+    head.append(el("span", "muted", s.journey ? (s.browser ? "journey, replayed in Chrome" : "journey, without a browser") : "loaded in Chrome"));
+    if (s.url) head.append(extLink(s.url, "open page"));
+    if (r.sel && !r.ended) head.append(followBtn(r));
+    box.append(head, el("p", s.failed ? "bad" : "", s.detail || ""));
+    return box;
+  }
+  head.append(el("span", "muted", [`${s.status}${s.ms ? ` in ${dur(s.ms)}` : ""}`, plural(s.checks, "link and file", "links and files") + " checked", s.broken ? `${s.broken} broken` : ""].filter(Boolean).join(", ")));
+  head.append(extLink(s.url, "open page"));
+  if (r.sel && !r.ended) head.append(followBtn(r));
+  const ul = el("ul", "reqs");
+  // The page itself first, then failures, then the rest in the order they ran.
+  const [pageEv, ...probes] = s.reqs;
+  for (const ev of [pageEv, ...probes.filter(e => statusClass(e)), ...probes.filter(e => !statusClass(e))]) {
+    const li = el("li");
+    li.append(el("span", "k", ev.kind === "probe" ? "check" : ev.kind), el("span", "s " + statusClass(ev), ev.error ? "error" : String(ev.status)),
+      el("span", "ms", ev.latency_ms ? dur(ev.latency_ms) : ""), el("span", "u", shortURL(ev.url, r.start)));
+    li.title = (ev.method || "GET") + " " + ev.url + (ev.error ? "\n" + ev.error : "");
+    ul.append(li);
+  }
+  if (s.checks + 1 > s.reqs.length) ul.append(el("li", "muted", `and ${s.checks + 1 - s.reqs.length} more`));
+  box.append(head, ul);
+  return box;
+}
+function followBtn(r) {
+  const b = el("button", "btn ghost sm", "Follow live"); b.type = "button";
+  b.onclick = () => { r.sel = null; r.dirty = true; paintLive(); };
+  return b;
+}
+// centerSelected keeps the inspected station in view without moving the page.
+function centerSelected(card) {
+  const center = () => {
+    for (const t of card.querySelectorAll(".track")) {
+      const s = t.querySelector('.stop[aria-pressed="true"]') || t.lastElementChild;
+      if (s) t.scrollLeft = s.offsetLeft - t.offsetLeft - t.clientWidth / 2 + s.offsetWidth / 2;
+    }
+  };
+  if (card.isConnected) center(); // rebuilt in place: no frame at scroll 0
+  requestAnimationFrame(center);  // first build: after it is attached
+}
 function lineView(r, crowd) {
-  const c = r.card || (r.card = el("article", "line"));
-  c.className = "line" + (r.ended ? " done" : "");
-  if (!r.dirty && r.built) { c.querySelector(".clock").textContent = r.ended ? `done ${ago(new Date(r.ended).toISOString())}` : clock(Date.now() - r.started); c.querySelector(".now").textContent = nowLine(r); return c; }
+  const c = r.card || (r.card = el("article", "card line"));
+  const clockText = r.ended ? `done ${ago(new Date(r.ended).toISOString())}` : clock(Date.now() - r.started);
+  if (!r.dirty && r.built) {
+    c.querySelector(".clock").textContent = clockText;
+    if (!r.ended && r.last?.kind === "probe") c.querySelector(".now").replaceWith(nowLine(r));
+    return c;
+  }
   r.dirty = false; r.built = true;
+  const t = state.targets.find(x => x.id === r.target), max = t?.max_pages || 0;
   const top = el("div", "line-top");
-  top.append(el("h3", "", r.target), el("span", "quiet", r.persona));
-  if (crowd > 1) top.append(el("span", "quiet", `one of ${crowd} visitors here now`));
-  top.append(el("span", "clock", r.ended ? `done ${ago(new Date(r.ended).toISOString())}` : clock(Date.now() - r.started)));
-  const now = el("p", "now", nowLine(r));
-  const parts = [top, now];
-  parts.push(r.stops.length ? trackView(r.stops, false, !r.ended && !r.bstops.length) : el("p", "quiet", "No pages yet."));
+  const who = el("span", "who"); who.append(icon(isPhone(r.persona) ? "phone" : "desktop"), r.persona);
+  top.append(el("h3", "", r.target), who);
+  if (crowd > 1) top.append(el("span", "who", `one of ${crowd} visitors here now`));
+  const end = el("span", "end");
+  if (max && !r.ended && r.mode !== "journey") end.append(`page ${Math.min(r.pages, max)} of up to ${max}`);
+  end.append(el("span", "clock", clockText));
+  top.append(end);
+  const parts = [top];
+  if (max && !r.ended && r.mode !== "journey") {
+    const bar = el("div", "progress"), fill = el("i"); fill.style.width = `${Math.min(100, (100 * r.pages) / max)}%`; bar.append(fill); parts.push(bar);
+  }
+  parts.push(nowLine(r));
+  if (r.stops.length) parts.push(trackView(r, r.stops, false));
   if (r.bstops.length) {
     const inChrome = r.bstops.some(s => s.browser);
-    parts.push(el("div", "track-label", inChrome ? "In Chrome" : "Journeys, without a browser"), trackView(r.bstops, inChrome, !r.ended));
+    const lbl = el("div", "track-label" + (inChrome ? "" : " http")); lbl.append(icon("chrome"), inChrome ? "Then in Chrome" : "Then journeys, without a browser");
+    parts.push(lbl, trackView(r, r.bstops, true));
   }
   const foot = el("div", "line-foot");
   const stat = (label, n, bad) => { const s = el("span", bad && n ? "bad" : ""); s.append(el("b", "", String(n)), " " + label); return s; };
   foot.append(stat(r.pages === 1 ? "page" : "pages", r.pages), stat(r.reqs === 1 ? "request" : "requests", r.reqs),
     stat("failed", r.bad, true), stat(r.issues === 1 ? "new issue" : "new issues", r.issues, true));
-  if (r.log.length) {
-    const d = el("details"); d.open = !!r.logOpen; d.ontoggle = () => { r.logOpen = d.open; };
-    d.append(el("summary", "", "Requests"));
-    const ul = el("ul", "reqs");
-    for (const ev of r.log) {
-      const li = el("li");
-      li.append(el("span", "", ev.kind === "probe" ? "check" : ev.kind), el("span", "s " + statusClass(ev), ev.error ? "error" : String(ev.status)),
-        el("span", "ms", ev.latency_ms ? dur(ev.latency_ms) : ""), el("span", "u", shortURL(ev.url, r.start)));
-      li.title = (ev.method || "GET") + " " + ev.url + (ev.error ? "\n" + ev.error : "");
-      ul.append(li);
-    }
-    d.append(ul); foot.append(d);
-  }
-  parts.push(foot);
+  parts.push(foot, inspectView(r));
   c.replaceChildren(...parts);
+  centerSelected(c);
   return c;
 }
-
+function runRow(r) {
+  const wrap = r.row || (r.row = el("div"));
+  const b = el("button", "runrow"); b.type = "button"; b.setAttribute("aria-expanded", r.open);
+  b.onclick = () => { r.open = !r.open; r.dirty = true; paintLive(); };
+  const failed = r.run?.error;
+  const res = el("span", "res " + (failed ? "bad" : "ok"), failed ? "✕" : "✓"); res.setAttribute("aria-label", failed ? "visit failed" : "visit completed");
+  const what = el("span", "what"); what.append(el("b", "", r.target), el("span", "muted", r.persona));
+  const dots = el("span", "minidots"); dots.setAttribute("aria-hidden", "true");
+  for (const s of r.stops.slice(-24)) dots.append(el("i", s.cls));
+  if (r.bstops.length) { dots.append(el("span", "gap")); for (const s of r.bstops.slice(-12)) dots.append(el("i", "b " + s.cls)); }
+  const n = r.run ? r.run.new_issues : r.issues;
+  const stats = el("span", "stats");
+  stats.append(el("span", "", clock(r.ended - r.started)), el("span", "", plural(r.pages, "page")), el("span", r.bad ? "bad" : "", `${r.bad} failed`),
+    el("span", n ? "bad" : "", plural(n, "new issue")), timeEl(new Date(r.ended).toISOString()));
+  b.append(res, what, dots, stats);
+  if (failed) b.title = r.run.error;
+  const parts = [b];
+  if (r.open) { const holder = el("div", "runrow-card"); holder.append(lineView(r, 0)); parts.push(holder); }
+  wrap.replaceChildren(...parts);
+  r.dirty = false; // after lineView, which rebuilds the expanded card while dirty
+  return wrap;
+}
 function idleView() {
-  const box = el("div", "idle");
-  const targets = (state.targets || []).filter(t => t.enabled !== false);
+  const box = el("div", "card idle");
+  const targets = state.targets.filter(t => t.enabled !== false);
   if (!targets.length) { box.textContent = "No sites yet. Add one under Sites and the synthetic users start visiting."; return box; }
-  box.append("Nobody is visiting right now. Next visits:");
-  const ul = el("ul");
-  for (const t of targets) {
-    const lastRun = (state.runs || []).find(r => r.target_id === t.id);
-    const every = parseGoDur(t.interval);
-    const li = el("li"); li.append(el("b", "", t.name || t.id), " ");
-    if (lastRun && every) {
-      const next = Date.parse(lastRun.started_at) + every - Date.now();
-      li.append(next > 0 ? `in about ${clock(next)}` : "any moment now");
-    } else li.append(lastRun ? "on its schedule" : "soon, or press Visit now");
-    ul.append(li);
-  }
-  box.append(ul);
+  box.append("Nobody is visiting right now. ");
+  targets.forEach((t, i) => {
+    const lastRun = state.runs.find(r => r.target_id === t.id), every = parseGoDur(t.interval);
+    const next = lastRun && every ? Date.parse(lastRun.started_at) + every - Date.now() : NaN;
+    box.append(i ? "; " : "Next: ", el("b", "", t.name || t.id), " ", isFinite(next) ? (next > 0 ? `in about ${clock(next)}` : "any moment now") : "soon");
+  });
+  box.append(".");
   return box;
 }
-
+function liveSummary() {
+  if (!live.connected) return "Live feed lost. Reconnecting…";
+  const n = [...live.runs.values()].filter(r => !r.ended).length;
+  return n ? `${plural(n, "synthetic user")} visiting right now` : "waiting for the next scheduled visit";
+}
 function paintLive() {
   const now = Date.now();
-  for (const [id, r] of live.runs) if (r.ended && now - r.ended > KEEP_DONE_MS) live.runs.delete(id);
-  const runs = [...live.runs.values()].sort((a, b) => (!!a.ended - !!b.ended) || b.started - a.started);
-  const active = runs.filter(r => !r.ended).length;
-  $("live-summary").textContent = !live.connected ? "Live feed lost. Reconnecting…"
-    : active ? `${plural(active, "synthetic user")} visiting right now` : "Waiting for the next scheduled visit";
-  const crowd = {};
-  for (const r of runs) if (!r.ended) crowd[r.target] = (crowd[r.target] || 0) + 1;
-  const want = runs.length ? runs.map(r => lineView(r, crowd[r.target] || 0)) : [idleView()];
+  const done = [...live.runs.values()].filter(r => r.ended).sort((a, b) => b.ended - a.ended);
+  done.forEach((r, i) => { if (now - r.ended > KEEP_DONE_MS || i >= KEEP_DONE_MAX) live.runs.delete(r.id); });
   const box = $("lines");
+  if (!box) return; // live lines show on the overview only
+  const active = [...live.runs.values()].filter(r => !r.ended).sort((a, b) => b.started - a.started);
+  const crowd = {};
+  for (const r of active) crowd[r.target] = (crowd[r.target] || 0) + 1;
+  const want = active.length ? active.map(r => lineView(r, crowd[r.target])) : [idleView()];
   if (want.length !== box.children.length || want.some((n, i) => box.children[i] !== n)) box.replaceChildren(...want);
+  const recent = $("recent"), list = $("recent-list");
+  const rows = done.filter(r => live.runs.has(r.id)).map(r => {
+    if (r.dirty || !r.row) return runRow(r);
+    r.row.querySelector("time").textContent = ago(new Date(r.ended).toISOString());
+    return r.row;
+  });
+  recent.hidden = !rows.length;
+  if (rows.length !== list.children.length || rows.some((n, i) => list.children[i] !== n)) list.replaceChildren(...rows);
+  const sub = $("live-sub");
+  if (sub) sub.textContent = liveSummary();
 }
-
 function connectLive() {
-  if (!window.EventSource) { $("live-summary").textContent = "This browser can't show the live feed."; return; }
+  if (!window.EventSource) return;
   const es = new EventSource("/api/live");
-  es.onopen = () => { live.connected = true; live.lastSeq = 0; live.runs.clear(); $("lines").replaceChildren(); paintLive(); };
+  es.onopen = () => { live.connected = true; live.lastSeq = 0; live.runs.clear(); for (const id of ["lines", "recent-list"]) $(id)?.replaceChildren(); paintLive(); };
   es.onmessage = (m) => { try { onLive(JSON.parse(m.data)); } catch (e) { console.error(e); } };
   es.onerror = () => { live.connected = false; paintLive(); };   // EventSource retries by itself
 }
 
-refresh().then(paintLive);
+paintThemeButton();
+route();
+refresh();
 connectLive();
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 setInterval(() => { if (!document.hidden) paintLive(); }, 1000);
