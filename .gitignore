@@ -3,3 +3,4 @@ node_modules/
 bin/
 .DS_Store
 configs/local.yaml
+.playwright-mcp/
