@@ -87,6 +87,14 @@ func TestDashboardEndpoints(t *testing.T) {
 		t.Fatal("UI must not reference external assets")
 	}
 
+	// Embedded fonts the page's @font-face rules load.
+	for _, f := range []string{"Geist-Variable.woff2", "GeistMono-Variable.woff2"} {
+		resp, body = get(t, h, "/static/fonts/"+f)
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "font/woff2" || len(body) < 10000 {
+			t.Fatalf("font %s: %d %q (%d bytes)", f, resp.StatusCode, resp.Header.Get("Content-Type"), len(body))
+		}
+	}
+
 	// Browser report: the UI reads both parts by name.
 	resp, body = get(t, h, "/api/browser")
 	if resp.StatusCode != 200 || !strings.Contains(string(body), `"js"`) || !strings.Contains(string(body), `"journeys"`) {

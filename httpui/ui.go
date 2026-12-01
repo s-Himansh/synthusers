@@ -4,7 +4,7 @@
 package httpui
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -19,6 +19,11 @@ import (
 
 //go:embed static/index.html
 var indexHTML []byte
+
+// Fonts ship inside the binary so the dashboard stays offline-capable.
+//
+//go:embed static/fonts
+var staticFS embed.FS
 
 // Handler builds the dashboard HTTP handler for one engine.
 func Handler(e *synthusers.Engine) http.Handler {
@@ -182,6 +187,12 @@ func Handler(e *synthusers.Engine) http.Handler {
 
 	mux.HandleFunc("GET /api/browser", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, e.Browser(), nil)
+	})
+
+	fonts := http.FileServerFS(staticFS)
+	mux.HandleFunc("GET /static/fonts/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=604800") // changes only with a new binary
+		fonts.ServeHTTP(w, r)
 	})
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
