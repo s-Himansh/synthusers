@@ -219,7 +219,8 @@ type Engine struct {
 	jobs     chan job
 	started  bool
 
-	live liveHub // in-memory fan-out of what runs are doing right now
+	live    liveHub    // in-memory fan-out of what runs are doing right now
+	browser browserLog // recent real-browser results, for the dashboard
 }
 
 type job struct {
@@ -557,6 +558,7 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 	if mode == ModeJourney || mode == ModeBoth {
 		if r := e.journeyRunner; r != nil {
 			f, s, err := r.Run(ctx, req)
+			e.recordJourneys(t, fetcher.runID, persona.Name, f)
 			findings = append(findings, f...)
 			summary.Pages += s.Pages
 			summary.Requests += s.Requests
@@ -575,6 +577,7 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 	if sampleJS && e.jsRunner != nil && e.jsRunner.Healthy() && t.JS.Sample > 0 {
 		for _, u := range sampleURLs(summary.Visited, t.JS.Sample) {
 			jsFindings, err := e.jsRunner.CheckURL(ctx, t, u, persona)
+			e.recordJSCheck(t, fetcher.runID, persona.Name, u, jsFindings, err)
 			if err != nil {
 				e.logger.Warn("js check failed", "url", u, "err", err)
 				continue

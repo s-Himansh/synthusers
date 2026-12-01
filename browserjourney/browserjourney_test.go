@@ -259,3 +259,20 @@ func TestBrowserJourneyInsecureSkipVerifyIsPerTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserStatusStates(t *testing.T) {
+	r := New(Options{ExecPath: "/nonexistent/chrome-binary-xyz"})
+	defer r.Close()
+	if st := r.BrowserStatus(); st.State != "starting" && st.State != "unavailable" {
+		t.Fatalf("first status = %+v, want starting (or unavailable if the probe already ended)", st)
+	}
+	r.Healthy() // wait for the probe the status call started
+	if st := r.BrowserStatus(); st.State != "unavailable" || st.Reason == "" {
+		t.Fatalf("status with missing binary = %+v, want unavailable with a reason", st)
+	}
+
+	ok := newRunner(t) // skips without Chrome
+	if st := ok.BrowserStatus(); st.State != "ready" || st.Backend == "" {
+		t.Fatalf("status with Chrome = %+v, want ready", st)
+	}
+}

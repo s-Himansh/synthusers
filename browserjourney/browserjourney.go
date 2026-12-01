@@ -30,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
@@ -65,6 +66,7 @@ type Runner struct {
 	opts         Options
 	logger       *slog.Logger
 	probeOnce    sync.Once
+	probed       atomic.Bool // set after probe; healthy/reason are final then
 	healthy      bool
 	reason       string
 	baseCtx      context.Context
@@ -99,7 +101,7 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 			_, err := cdp.Call(ctx, t, security.SetIgnoreCertificateErrors, security.SetIgnoreCertificateErrorsParams{Ignore: true})
 			return err
 		})); err != nil {
-			return nil, summary, fmt.Errorf("insecure_skip_verify: %w", err)
+			return nil, summary, fmt.Errorf("open browser tab: %w", err)
 		}
 	}
 
@@ -128,6 +130,21 @@ func (r *Runner) Healthy() bool {
 	return r.healthy
 }
 
+var _ synthusers.BrowserComponent = (*Runner)(nil)
+
+// BrowserStatus reports the browser's state for the dashboard. The first
+// call starts the browser in the background instead of waiting for a run.
+func (r *Runner) BrowserStatus() synthusers.BrowserStatus {
+	if !r.probed.Load() {
+		go r.Healthy()
+		return synthusers.BrowserStatus{State: "starting", Backend: r.backendName()}
+	}
+	if r.healthy {
+		return synthusers.BrowserStatus{State: "ready", Backend: r.backendName()}
+	}
+	return synthusers.BrowserStatus{State: "unavailable", Backend: r.backendName(), Reason: r.reason}
+}
+
 // Close shuts the shared browser down.
 func (r *Runner) Close() {
 	r.probeOnce.Do(func() { r.healthy = false })
@@ -137,6 +154,7 @@ func (r *Runner) Close() {
 }
 
 func (r *Runner) probe() {
+	defer r.probed.Store(true)
 	actx, acancel := r.allocator()
 	if actx == nil {
 		r.healthy = false

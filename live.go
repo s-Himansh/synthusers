@@ -13,6 +13,8 @@ const (
 	LiveProbe    = "probe" // an asset or link checked from a page
 	LiveForm     = "form"  // a form submission
 	LiveIssue    = "issue" // a newly opened issue
+	LiveJourney  = "journey"  // a scripted journey's verdict (Browser: ran in a real browser)
+	LiveJSCheck  = "js_check" // a page loaded in a real browser for JS errors
 	LiveRunEnd   = "run_end"
 )
 
@@ -36,6 +38,11 @@ type LiveEvent struct {
 	Severity  Severity `json:"severity,omitempty"` // issue
 	IssueType string   `json:"issue_type,omitempty"`
 	Summary   string   `json:"summary,omitempty"`
+
+	Name    string `json:"name,omitempty"`    // journey
+	Failed  bool   `json:"failed,omitempty"`  // journey / js_check
+	Browser bool   `json:"browser,omitempty"` // journey / js_check: ran in a real browser
+	Count   int    `json:"count,omitempty"`   // js_check: JS errors found
 
 	Run *Run `json:"run,omitempty"` // run_end
 }
