@@ -32,6 +32,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/security"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
 
@@ -91,6 +93,15 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 
 	tab, tabCancel := chromedp.NewContext(r.baseCtx)
 	defer tabCancel()
+	if req.Target.InsecureSkipVerify {
+		// Per-tab, so other targets sharing this browser keep TLS verification.
+		if err := chromedp.Do(tab, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+			_, err := cdp.Call(ctx, t, security.SetIgnoreCertificateErrors, security.SetIgnoreCertificateErrorsParams{Ignore: true})
+			return err
+		})); err != nil {
+			return nil, summary, fmt.Errorf("insecure_skip_verify: %w", err)
+		}
+	}
 
 	for _, j := range req.Target.Journeys {
 		if ctx.Err() != nil {
@@ -299,12 +310,21 @@ func (r *Runner) navigate(tab context.Context, current, raw string, base *url.UR
 	return final, nil
 }
 
+var bareAttrValue = regexp.MustCompile(`\[\s*([\w-]+)\s*([~|^$*]?=)\s*([^\]"'\s]+)\s*\]`)
+
+// cssSelector quotes bare attribute values so the journey package's lenient
+// dialect (form[action=/login]) is valid CSS for the browser.
+func cssSelector(s string) string {
+	return bareAttrValue.ReplaceAllString(s, `[$1$2"$3"]`)
+}
+
 // fill sets a real input's value and fires input/change events so React,
 // Vue, Angular and vanilla JS change handlers all fire.
 func (r *Runner) fill(tab context.Context, selector, value string) error {
+	selector = cssSelector(selector)
 	js := fmt.Sprintf(`(function(){
 		var el = document.querySelector(%s);
-		if (!el) throw new Error("element not found: %s");
+		if (!el) throw new Error("element not found: " + %s);
 		el.value = %s;
 		el.dispatchEvent(new Event("input", { bubbles: true }));
 		el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -316,6 +336,7 @@ func (r *Runner) fill(tab context.Context, selector, value string) error {
 
 // click waits for the element to be visible and enabled, then clicks it.
 func (r *Runner) click(tab context.Context, selector string) error {
+	selector = cssSelector(selector)
 	return chromedp.Do(tab,
 		chromedp.WaitVisible(selector),
 		chromedp.WaitEnabled(selector),
@@ -327,9 +348,10 @@ func (r *Runner) click(tab context.Context, selector string) error {
 // submit clicks the form's submit button, or dispatches a submit event on
 // the form when there is no explicit submit control.
 func (r *Runner) submit(tab context.Context, selector string) error {
+	selector = cssSelector(selector)
 	js := fmt.Sprintf(`(function(){
 		var el = document.querySelector(%s);
-		if (!el) throw new Error("form not found: %s");
+		if (!el) throw new Error("form not found: " + %s);
 		var btn = el.querySelector('input[type=submit], button[type=submit], button:not([type])');
 		if (btn) { btn.click(); return "clicked"; }
 		el.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
