@@ -87,6 +87,12 @@ func TestDashboardEndpoints(t *testing.T) {
 		t.Fatal("UI must not reference external assets")
 	}
 
+	// Browser report: the UI reads both parts by name.
+	resp, body = get(t, h, "/api/browser")
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"js"`) || !strings.Contains(string(body), `"journeys"`) {
+		t.Fatalf("browser: %d %s", resp.StatusCode, body)
+	}
+
 	// Stats.
 	resp, body = get(t, h, "/api/stats")
 	if resp.StatusCode != 200 {

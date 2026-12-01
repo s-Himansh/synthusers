@@ -180,6 +180,10 @@ func Handler(e *synthusers.Engine) http.Handler {
 		}
 	})
 
+	mux.HandleFunc("GET /api/browser", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, e.Browser(), nil)
+	})
+
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok"}, nil)
 	})

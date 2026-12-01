@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
@@ -67,6 +68,7 @@ type Checker struct {
 	logger *slog.Logger
 
 	once       sync.Once
+	probed     atomic.Bool // set after probe; healthy/reason are final then
 	healthy    bool
 	reason     string
 	baseCtx    context.Context // context whose first run started the browser
@@ -87,6 +89,21 @@ func (c *Checker) Healthy() bool {
 	return c.healthy
 }
 
+var _ synthusers.BrowserComponent = (*Checker)(nil)
+
+// BrowserStatus reports the browser's state for the dashboard. The first
+// call starts the browser in the background instead of waiting for a run.
+func (c *Checker) BrowserStatus() synthusers.BrowserStatus {
+	if !c.probed.Load() {
+		go c.Healthy()
+		return synthusers.BrowserStatus{State: "starting", Backend: c.backendName()}
+	}
+	if c.healthy {
+		return synthusers.BrowserStatus{State: "ready", Backend: c.backendName()}
+	}
+	return synthusers.BrowserStatus{State: "unavailable", Backend: c.backendName(), Reason: c.reason}
+}
+
 // Close shuts the shared browser down. Call it on daemon shutdown.
 func (c *Checker) Close() {
 	c.once.Do(func() { c.healthy = false })
@@ -96,6 +113,7 @@ func (c *Checker) Close() {
 }
 
 func (c *Checker) probe() {
+	defer c.probed.Store(true)
 	actx, acancel := c.allocator()
 	if actx == nil {
 		c.healthy = false
