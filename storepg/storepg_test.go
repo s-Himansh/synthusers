@@ -142,3 +142,41 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatalf("delete failed: %+v", targets)
 	}
 }
+
+func TestGetTarget(t *testing.T) {
+	ctx := context.Background()
+	const port = 55433
+	pg := embeddedpostgres.NewDatabase(
+		embeddedpostgres.DefaultConfig().
+			Version(embeddedpostgres.V17).
+			Port(port).
+			Username("test").
+			Password("test").
+			Database("test").
+			RuntimePath(t.TempDir() + "/pgdata").
+			CachePath(t.TempDir() + "/pgcache").
+			Logger(nil),
+	)
+	if err := pg.Start(); err != nil {
+		t.Skipf("embedded postgres could not start: %v", err)
+	}
+	defer func() { _ = pg.Stop() }()
+
+	dsn := fmt.Sprintf("postgres://test:test@127.0.0.1:%d/test?sslmode=disable", port)
+	s, err := New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer s.Close()
+
+	if err := s.UpsertTarget(ctx, synthusers.Target{ID: "shop", Name: "Shop", StartURL: "https://shop.test/", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetTarget(ctx, "shop")
+	if err != nil || got == nil || got.ID != "shop" || !got.Enabled {
+		t.Fatalf("GetTarget: %+v %v", got, err)
+	}
+	if _, err := s.GetTarget(ctx, "nope"); err != synthusers.ErrTargetNotFound {
+		t.Fatalf("unknown id: want ErrTargetNotFound, got %v", err)
+	}
+}

@@ -53,6 +53,16 @@ func (m *MemoryStore) ListTargets(_ context.Context) ([]Target, error) {
 	return out, nil
 }
 
+// GetTarget returns one target by ID (ErrTargetNotFound when unknown).
+func (m *MemoryStore) GetTarget(_ context.Context, id string) (*Target, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if t, ok := m.targets[id]; ok {
+		return &t, nil
+	}
+	return nil, ErrTargetNotFound
+}
+
 func (m *MemoryStore) SaveRun(_ context.Context, r *Run) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

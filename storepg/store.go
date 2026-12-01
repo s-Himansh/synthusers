@@ -94,6 +94,24 @@ func (s *Store) ListTargets(ctx context.Context) ([]synthusers.Target, error) {
 	return out, rows.Err()
 }
 
+// GetTarget returns one target by ID (synthusers.ErrTargetNotFound when
+// unknown), so the engine does not have to list every target per job.
+func (s *Store) GetTarget(ctx context.Context, id string) (*synthusers.Target, error) {
+	var spec []byte
+	err := s.pool.QueryRow(ctx, `SELECT spec FROM targets WHERE id = $1`, id).Scan(&spec)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, synthusers.ErrTargetNotFound
+		}
+		return nil, err
+	}
+	var t synthusers.Target
+	if err := json.Unmarshal(spec, &t); err != nil {
+		return nil, fmt.Errorf("decode target spec: %w", err)
+	}
+	return &t, nil
+}
+
 // ---- runs ----------------------------------------------------------------
 
 func (s *Store) SaveRun(ctx context.Context, r *synthusers.Run) error {
