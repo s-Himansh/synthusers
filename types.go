@@ -129,6 +129,10 @@ type JSOptions struct {
 	// -1 = every visitor samples. Each sampling visitor loads Sample URLs,
 	// so browser load multiplies accordingly.
 	SampleVisitors int `json:"sample_visitors,omitempty" yaml:"sample_visitors"`
+	// Always lists pages loaded in the browser on every sampling visit, on
+	// top of the random Sample: paths ("/checkout") resolved against
+	// start_url, or absolute http(s) URLs.
+	Always []string `json:"always,omitempty" yaml:"always"`
 }
 
 // Assertion is a content check applied to every HTML page a target fetches.
