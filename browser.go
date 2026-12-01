@@ -52,9 +52,9 @@ const browserRecent = 20 // results kept per kind
 
 // browserLog keeps recent browser results in memory (reset on restart).
 type browserLog struct {
-	mu       sync.Mutex
-	js       []BrowserResult
-	journeys []BrowserResult
+	mu                sync.Mutex
+	js                []BrowserResult
+	journeys          []BrowserResult
 	jsTotal, jsFailed int
 	jTotal, jFailed   int
 }
