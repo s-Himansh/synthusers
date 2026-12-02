@@ -4,7 +4,8 @@
 //
 // Usage:
 //
-//	synthusersd -config config.yaml
+//	synthusersd https://example.com        # no config: in-memory, Chrome if found
+//	synthusersd -config config.yaml [url ...]
 //
 // Environment overrides: SYNTHUSERS_ADDR, SYNTHUSERS_DSN, SYNTHUSERS_SHARD,
 // SYNTHUSERS_SHARDS.
@@ -17,9 +18,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -88,14 +91,38 @@ type Config struct {
 	Targets  []synthusers.Target  `yaml:"targets"`
 }
 
-func loadConfig(path string) (*Config, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
+// loadConfig reads the YAML file and adds urls as targets. Without a path it
+// uses built-in defaults if urls are given, else config.yaml.
+func loadConfig(path string, urls []string) (*Config, error) {
 	cfg := &Config{}
-	if err := yaml.Unmarshal(data, cfg); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+	var err error
+	if path == "" && len(urls) > 0 {
+		cfg.JS.Enabled, cfg.JS.SampleDefault = true, 3 // skipped without a Chrome
+	} else {
+		if path == "" {
+			path = "config.yaml"
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%w (to start without a config: synthusersd https://your-site.com)", err)
+		}
+		if err := yaml.Unmarshal(data, cfg); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+	}
+	for _, raw := range urls {
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, fmt.Errorf("%q is not a site address; use a full one like https://example.com (flags go before it)", raw)
+		}
+		name := u.Host + strings.TrimSuffix(u.Path, "/")
+		id := strings.Trim(strings.Map(func(r rune) rune {
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+				return r
+			}
+			return '-'
+		}, strings.ToLower(name)), "-")
+		cfg.Targets = append(cfg.Targets, synthusers.Target{ID: id, Name: name, StartURL: raw})
 	}
 	// Sharding via env (container-friendly); wins over the file.
 	for name, dst := range map[string]*int{"SYNTHUSERS_SHARD": &cfg.Engine.ShardIndex, "SYNTHUSERS_SHARDS": &cfg.Engine.ShardCount} {
@@ -109,16 +136,20 @@ func loadConfig(path string) (*Config, error) {
 }
 
 func main() {
-	configPath := flag.String("config", "config.yaml", "path to the YAML config")
+	configPath := flag.String("config", "", "path to the YAML config (default config.yaml, or none when site URLs are given)")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "Usage: synthusersd [-config file.yaml] [https://your-site.com ...]")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
-	if err := run(*configPath); err != nil {
+	if err := run(*configPath, flag.Args()); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(configPath string) error {
-	cfg, err := loadConfig(configPath)
+func run(configPath string, urls []string) error {
+	cfg, err := loadConfig(configPath, urls)
 	if err != nil {
 		return err
 	}
@@ -237,6 +268,12 @@ func run(configPath string) error {
 	}
 
 	eng.Start(ctx)
+	// Someone is waiting for the sites they just typed: skip the start-up jitter.
+	for _, t := range cfg.Targets[len(cfg.Targets)-len(urls):] {
+		if err := eng.TriggerRun(t.ID); err != nil {
+			logger.Warn("first visit waits for the schedule", "target", t.ID, "err", err)
+		}
+	}
 
 	// Dashboard.
 	addr := os.Getenv("SYNTHUSERS_ADDR")
