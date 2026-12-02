@@ -211,6 +211,7 @@ type Engine struct {
 
 	checkers []Checker
 	jsRunner JSRunner
+	notifier Notifier
 
 	explorerRunner Runner
 	journeyRunner  Runner
@@ -495,6 +496,7 @@ func (e *Engine) worker(ctx context.Context, id int) {
 // runTarget sends the target's visitors (Target.Visitors, distinct
 // personas) to the site at once and returns one Run per visitor.
 func (e *Engine) runTarget(ctx context.Context, t *Target, workerName string, force bool) []Run {
+	defer e.watchIssues(ctx, t)()
 	if t.JS.Sample == 0 && e.cfg.JSSampleDefault > 0 {
 		withDefault := *t
 		withDefault.JS.Sample = e.cfg.JSSampleDefault

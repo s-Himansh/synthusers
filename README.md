@@ -62,6 +62,7 @@ journey/               scripted flow player + small CSS selector engine
 jserror/               headless-Chrome (chromedp) JS error detector
 storepg/               PostgreSQL store (pgx) + embedded schema
 httpui/                dashboard: JSON API + embedded single-page UI
+alerts/                Slack and Discord alerts
 cmd/synthusersd/       the daemon (YAML config, one binary)
 cmd/brokensite/        runs the demo site
 examples/brokensite/   the deliberately broken demo site (importable package)
@@ -117,6 +118,21 @@ add or remove sites. Put an authenticating proxy in front before exposing it.
 - JSON API under `/api/*` (`/api/stats`, `/api/issues`, `/api/targets`,
   `/api/runs`, `/api/browser`, `/api/live` (SSE)) and `/healthz`: everything
   the UI does is available to scripts.
+
+## Alerts
+
+Create an incoming webhook in Slack or Discord and pass its URL:
+
+```bash
+export SYNTHUSERS_SLACK_URL=https://hooks.slack.com/services/...
+export SYNTHUSERS_DISCORD_URL=https://discord.com/api/webhooks/...
+synthusersd https://your-site.com
+```
+
+After each visit you get one message listing the issues that opened (or came
+back) and the ones that were fixed. Only critical issues alert by default;
+set `alerts.min_severity` in the config for more. With the in-memory store,
+open issues alert again after a restart.
 
 ## Configuration (`configs/example.yaml` documents every key)
 

@@ -41,6 +41,13 @@ js:
   timeout: 45s
   sample_default: 3            # pages per run JS-checked when target has no js.sample (-1 there = none)
 
+# Alerts when a visit finds issues or finds them fixed. The URLs are secrets:
+# prefer the env vars SYNTHUSERS_SLACK_URL and SYNTHUSERS_DISCORD_URL.
+alerts:
+  slack_url: ""                # Slack incoming webhook
+  discord_url: ""              # Discord channel webhook
+  min_severity: critical       # critical | warning | info
+
 # Extra visitor identities. The six built-in personas (chrome-windows,
 # chrome-linux, firefox-windows, safari-mac, edge-windows, iphone-safari)
 # are always registered; entries here are added on top.
