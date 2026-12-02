@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // stubFetch is a page fetcher over a real HTTP client without probes.

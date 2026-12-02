@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // fakeFetch is a real fetcher over a plain HTTP client for tests.

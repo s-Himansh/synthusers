@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // New builds a synthusers.Runner for journey replay. Wire it with

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // testFetch is a minimal PageFetcher for tests (cookie-aware GET/POST).

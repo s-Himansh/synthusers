@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"synthusers"
-	"synthusers/checkers"
+	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/checkers"
 )
 
 // TestLiveEvents checks a run streams start → page → probes → issue → end,

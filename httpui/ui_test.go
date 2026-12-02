@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 func testEngine(t *testing.T) *synthusers.Engine {

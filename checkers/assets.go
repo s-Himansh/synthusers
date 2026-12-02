@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // AssetsOptions tune the asset/link checker.

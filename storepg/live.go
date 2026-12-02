@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // The live bridge fans the engine's live events across instances over

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 //go:embed static/index.html

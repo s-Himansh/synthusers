@@ -3,7 +3,7 @@
 package main
 
 import (
-	"synthusers/examples/brokensite"
+	"github.com/s-Himansh/synthusers/examples/brokensite"
 )
 
 func main() {

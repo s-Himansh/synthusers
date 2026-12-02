@@ -10,7 +10,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // findingFor turns one console message into a finding; ok=false skips it.

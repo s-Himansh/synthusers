@@ -19,19 +19,20 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"gopkg.in/yaml.v3"
 
-	"synthusers"
-	"synthusers/browserjourney"
-	"synthusers/checkers"
-	"synthusers/explorer"
-	"synthusers/httpui"
-	"synthusers/journey"
-	"synthusers/jserror"
-	"synthusers/storepg"
+	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/browserjourney"
+	"github.com/s-Himansh/synthusers/checkers"
+	"github.com/s-Himansh/synthusers/explorer"
+	"github.com/s-Himansh/synthusers/httpui"
+	"github.com/s-Himansh/synthusers/journey"
+	"github.com/s-Himansh/synthusers/jserror"
+	"github.com/s-Himansh/synthusers/storepg"
 )
 
 // Config is the YAML schema of the daemon.
@@ -77,7 +78,7 @@ type Config struct {
 	} `yaml:"js"`
 
 	BrowserJourney struct {
-		Enabled  bool                `yaml:"enabled"`
+		Enabled   bool                `yaml:"enabled"`
 		RemoteURL string              `yaml:"remote_url"` // e.g. http://chrome:9222 (headless-shell sidecar)
 		ExecPath  string              `yaml:"exec_path"`  // local chrome binary; empty = search PATH
 		Timeout   synthusers.Duration `yaml:"timeout"`
@@ -95,6 +96,14 @@ func loadConfig(path string) (*Config, error) {
 	cfg := &Config{}
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	// Sharding via env (container-friendly); wins over the file.
+	for name, dst := range map[string]*int{"SYNTHUSERS_SHARD": &cfg.Engine.ShardIndex, "SYNTHUSERS_SHARDS": &cfg.Engine.ShardCount} {
+		if v := os.Getenv(name); v != "" {
+			if *dst, err = strconv.Atoi(v); err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+		}
 	}
 	return cfg, nil
 }
@@ -144,25 +153,19 @@ func run(configPath string) error {
 
 	// Engine.
 	eng := synthusers.New(synthusers.Config{
-		Interval:      cfg.Engine.Interval.Std(),
-		Workers:       cfg.Engine.Workers,
-		ShardIndex:    cfg.Engine.ShardIndex,
-		ShardCount:    cfg.Engine.ShardCount,
-		RateLimit:     cfg.Engine.RateLimit,
-		Timeout:       cfg.Engine.Timeout.Std(),
-		RunTimeout:    cfg.Engine.RunTimeout.Std(),
-		DisableDelays: cfg.Engine.DisableDelays,
-		Personas:      cfg.Personas,
-		Logger:        logger,
+		Interval:        cfg.Engine.Interval.Std(),
+		Workers:         cfg.Engine.Workers,
+		ShardIndex:      cfg.Engine.ShardIndex,
+		ShardCount:      cfg.Engine.ShardCount,
+		RateLimit:       cfg.Engine.RateLimit,
+		Timeout:         cfg.Engine.Timeout.Std(),
+		RunTimeout:      cfg.Engine.RunTimeout.Std(),
+		JSSampleDefault: cfg.JS.SampleDefault,
+		DisableDelays:   cfg.Engine.DisableDelays,
+		Personas:        cfg.Personas,
+		Logger:          logger,
 	}, store)
 
-	// Sharding via env (container-friendly).
-	if v := os.Getenv("SYNTHUSERS_SHARD"); v != "" {
-		fmt.Sscanf(v, "%d", &cfg.Engine.ShardIndex)
-	}
-	if v := os.Getenv("SYNTHUSERS_SHARDS"); v != "" {
-		fmt.Sscanf(v, "%d", &cfg.Engine.ShardCount)
-	}
 	if cfg.Engine.ShardCount > 1 {
 		logger.Info("sharding", "shard", cfg.Engine.ShardIndex, "of", cfg.Engine.ShardCount)
 	}
@@ -219,11 +222,6 @@ func run(configPath string) error {
 			Logger:    logger,
 		})
 		eng.UseJS(jsChecker)
-		for i := range cfg.Targets {
-			if cfg.Targets[i].JS.Sample == 0 && cfg.JS.SampleDefault > 0 {
-				cfg.Targets[i].JS.Sample = cfg.JS.SampleDefault
-			}
-		}
 	} else {
 		logger.Info("js checks disabled (set js.enabled: true to turn them on)")
 	}
@@ -246,7 +244,7 @@ func run(configPath string) error {
 		addr = cfg.Server.Addr
 	}
 	if addr == "" {
-		addr = ":8080"
+		addr = "127.0.0.1:8080" // no login: local only unless configured
 	}
 	srv := &http.Server{
 		Addr:              addr,

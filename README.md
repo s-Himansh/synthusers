@@ -53,7 +53,7 @@ linked from 40 pages is **one** issue with a growing occurrence count.
 ## Repository layout
 
 ```
-*.go (root)            core library (import "synthusers"): types, Engine,
+*.go (root)            core library (import "github.com/s-Himansh/synthusers"): types, Engine,
                        scheduler, personas, rate limiting, live events,
                        Store interface, memory store
 checkers/              http / assets / content detectors
@@ -89,23 +89,26 @@ edit `targets:`, then `make run` (or POST to `/api/targets` at runtime).
 
 ## The dashboard
 
-- **Live**: one card per synthetic user browsing right now — persona, timer,
-  what it is doing ("reading /pricing… 4s", "checking links · 12 checked"),
-  the trail of pages it clicked through, and every request as it completes,
-  with new issues flagged the moment they are found. When idle it counts
-  down to each site's next visit. Streamed over Server-Sent Events.
-- **Stats cards**: open issues by severity, targets, runs and pages in 24h.
-- **Issues**: filter by status / severity / type / target, expand evidence
-  details, resolve manually (they also auto-resolve).
-- **Targets**: attach a site at runtime, "Run now", remove.
-- **Runs**: what the users did recently (pages, requests, new issues, persona).
+Local only by default: it has **no login**, and anyone who can reach it can
+add or remove sites. Put an authenticating proxy in front before exposing it.
+
+- **Overview**: key numbers with small charts, live visits, the issues that
+  need attention, and what Chrome is doing. Each live visit is a route of
+  pages; click a page to see its requests or JavaScript errors.
+- **Issues**: filter, search, expand evidence, resolve manually (they also
+  auto-resolve).
+- **Chrome**: whether the browser is reachable, and recent JavaScript checks
+  and journeys.
+- **Sites**: add a site, visit it now, or remove it.
+- **Visits**: what the users did recently.
 - JSON API under `/api/*` (`/api/stats`, `/api/issues`, `/api/targets`,
-  `/api/runs`, `/api/live` (SSE), `/healthz`) — everything the UI does is available to scripts.
+  `/api/runs`, `/api/browser`, `/api/live` (SSE)) and `/healthz`: everything
+  the UI does is available to scripts.
 
 ## Configuration (`configs/example.yaml` documents every key)
 
 ```yaml
-server:      { addr: :8080 }
+server:      { addr: 127.0.0.1:8080 }
 store:       { backend: memory | postgres, dsn: postgres://... }
 engine:
   interval: 5m          # default cadence per target
@@ -147,10 +150,10 @@ combinators — enough for real forms without a full CSS engine.
 
 ```go
 import (
-    "synthusers"
-    "synthusers/checkers"
-    "synthusers/explorer"
-    "synthusers/journey"
+    "github.com/s-Himansh/synthusers"
+    "github.com/s-Himansh/synthusers/checkers"
+    "github.com/s-Himansh/synthusers/explorer"
+    "github.com/s-Himansh/synthusers/journey"
 )
 
 eng := synthusers.New(synthusers.Config{Interval: 5 * time.Minute}, synthusers.NewMemoryStore())

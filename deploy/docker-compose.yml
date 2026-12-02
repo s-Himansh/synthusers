@@ -14,7 +14,7 @@ services:
     environment:
       SYNTHUSERS_DSN: postgres://synthusers:synthusers@postgres:5432/synthusers?sslmode=disable
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080" # the dashboard has no login: keep it local
     volumes:
       - ../configs/docker.yaml:/etc/synthusers/config.yaml:ro
     depends_on:
@@ -44,8 +44,6 @@ services:
   chrome:
     image: chromedp/headless-shell:latest
     restart: unless-stopped
-    ports:
-      - "9222:9222"
     healthcheck:
       # The image has bash but no wget/curl; Chrome's CDP server ignores HTTP/1.0.
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9222 && printf 'GET /json/version HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q Browser <&3"]
@@ -61,8 +59,8 @@ services:
       dockerfile: deploy/brokensite.Dockerfile
     restart: unless-stopped
     ports:
-      - "6060:6060"
-      - "6161:6161"
+      - "127.0.0.1:6060:6060"
+      - "127.0.0.1:6161:6161"
 
 volumes:
   pgdata:

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // journeyFetch is a full PageFetcher for tests: cookie jar, GETs and form

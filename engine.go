@@ -147,18 +147,20 @@ type JSRunner interface {
 
 // Config tunes the engine. Zero values pick production-safe defaults.
 type Config struct {
-	Interval      time.Duration // default cadence between runs of a target (5m)
-	Workers       int           // concurrent target runs (8)
-	ShardIndex    int           // this instance's shard (0-based)
-	ShardCount    int           // total shards across the fleet (1 = no sharding)
-	RateLimit     float64       // requests/sec per target domain (2)
-	Timeout       time.Duration // per-request timeout (30s)
-	RunTimeout    time.Duration // wall-clock budget per run (15m)
-	MaxBodyBytes  int64         // max page body kept for checks (4 MiB)
-	DisableDelays bool          // tests only: drop human think-time pauses
-	Personas      []Persona     // extra personas added to the built-in crowd
-	Logger        *slog.Logger
-	Now           func() time.Time
+	Interval     time.Duration // default cadence between runs of a target (5m)
+	Workers      int           // concurrent target runs (8)
+	ShardIndex   int           // this instance's shard (0-based)
+	ShardCount   int           // total shards across the fleet (1 = no sharding)
+	RateLimit    float64       // requests/sec per target domain (2)
+	Timeout      time.Duration // per-request timeout (30s)
+	RunTimeout   time.Duration // wall-clock budget per run (15m)
+	MaxBodyBytes int64         // max page body kept for checks (4 MiB)
+	// JSSampleDefault is the js.sample of targets that leave it at 0.
+	JSSampleDefault int
+	DisableDelays   bool      // tests only: drop human think-time pauses
+	Personas        []Persona // extra personas added to the built-in crowd
+	Logger          *slog.Logger
+	Now             func() time.Time
 }
 
 func (c *Config) fillDefaults() {
@@ -493,6 +495,11 @@ func (e *Engine) worker(ctx context.Context, id int) {
 // runTarget sends the target's visitors (Target.Visitors, distinct
 // personas) to the site at once and returns one Run per visitor.
 func (e *Engine) runTarget(ctx context.Context, t *Target, workerName string, force bool) []Run {
+	if t.JS.Sample == 0 && e.cfg.JSSampleDefault > 0 {
+		withDefault := *t
+		withDefault.JS.Sample = e.cfg.JSSampleDefault
+		t = &withDefault
+	}
 	personas := e.personas.pickN(t, t.Visitors, func(name string) {
 		e.logger.Warn("target references unknown persona; ignoring", "target", t.ID, "persona", name)
 	})
@@ -780,12 +787,12 @@ func (rf *runFetcher) SubmitForm(ctx context.Context, action, method string, val
 		if err != nil {
 			return nil, err
 		}
-			q := u.Query()
-			for k, vs := range values {
-				for _, v := range vs {
-					q.Add(k, v) // Add keeps multi-value fields (multi-select, repeated inputs)
-				}
+		q := u.Query()
+		for k, vs := range values {
+			for _, v := range vs {
+				q.Add(k, v) // Add keeps multi-value fields (multi-select, repeated inputs)
 			}
+		}
 		u.RawQuery = q.Encode()
 		return rf.formDone(method, action)(rf.engine.doFetch(ctx, rf.client, rf.target, rf.persona, http.MethodGet, u.String(), nil, "", rf.engine.cfg.MaxBodyBytes))
 	default:

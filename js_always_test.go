@@ -67,3 +67,24 @@ func TestAddTargetRejectsBadJSAlways(t *testing.T) {
 		t.Fatalf("valid js.always rejected: %v", err)
 	}
 }
+
+func TestJSSampleDefault(t *testing.T) {
+	srv := jsSamplingSite(t)
+	defer srv.Close()
+	for sample, want := range map[int]int{0: 1, -1: 0} { // 0 = default, -1 = off
+		js := &urlRecorder{}
+		e := New(Config{DisableDelays: true, JSSampleDefault: 3}, NewMemoryStore())
+		e.UseJS(js)
+		e.SetRunner(ModeExplorer, explorerStub{})
+		// As stored by the dashboard, which sends no js settings.
+		if err := e.AddTarget(Target{ID: "shop", StartURL: srv.URL + "/", Enabled: true, JS: JSOptions{Sample: sample}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.RunOnce(context.Background(), "shop"); err != nil {
+			t.Fatal(err)
+		}
+		if len(js.urls) != want {
+			t.Errorf("sample %d: browser loaded %v, want %d page(s)", sample, js.urls, want)
+		}
+	}
+}

@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // Content returns the checker that validates page content: the target's

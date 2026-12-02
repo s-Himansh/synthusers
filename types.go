@@ -122,7 +122,8 @@ func (d *Duration) parse(s string) error {
 // JSOptions controls headless-browser checks for a target.
 type JSOptions struct {
 	// Sample is how many URLs of each run should be loaded in a real
-	// browser to catch client-side JS errors. 0 disables the check.
+	// browser to catch client-side JS errors. 0 = Config.JSSampleDefault;
+	// -1 = none (js.always pages still load).
 	Sample int `json:"sample" yaml:"sample"`
 	// SampleVisitors is how many visitors of the crowd load pages in a
 	// real browser, capped at the crowd size. 0 = first visitor only;
