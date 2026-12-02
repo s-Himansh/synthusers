@@ -13,6 +13,9 @@ services:
     restart: unless-stopped
     environment:
       SYNTHUSERS_DSN: postgres://synthusers:synthusers@postgres:5432/synthusers?sslmode=disable
+      # Optional alerts: export these (or put them in deploy/.env) before `make up`.
+      SYNTHUSERS_SLACK_URL: ${SYNTHUSERS_SLACK_URL:-}
+      SYNTHUSERS_DISCORD_URL: ${SYNTHUSERS_DISCORD_URL:-}
     ports:
       - "127.0.0.1:8080:8080" # the dashboard has no login: keep it local
     volumes:

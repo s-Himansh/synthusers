@@ -8,7 +8,7 @@
 //	synthusersd -config config.yaml [url ...]
 //
 // Environment overrides: SYNTHUSERS_ADDR, SYNTHUSERS_DSN, SYNTHUSERS_SHARD,
-// SYNTHUSERS_SHARDS.
+// SYNTHUSERS_SHARDS, SYNTHUSERS_SLACK_URL, SYNTHUSERS_DISCORD_URL.
 package main
 
 import (
@@ -29,6 +29,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/alerts"
 	"github.com/s-Himansh/synthusers/browserjourney"
 	"github.com/s-Himansh/synthusers/checkers"
 	"github.com/s-Himansh/synthusers/explorer"
@@ -87,6 +88,12 @@ type Config struct {
 		Timeout   synthusers.Duration `yaml:"timeout"`
 	} `yaml:"browser_journey"`
 
+	Alerts struct {
+		SlackURL    string              `yaml:"slack_url"`    // env SYNTHUSERS_SLACK_URL wins
+		DiscordURL  string              `yaml:"discord_url"`  // env SYNTHUSERS_DISCORD_URL wins
+		MinSeverity synthusers.Severity `yaml:"min_severity"` // critical (default) | warning | info
+	} `yaml:"alerts"`
+
 	Personas []synthusers.Persona `yaml:"personas"`
 	Targets  []synthusers.Target  `yaml:"targets"`
 }
@@ -108,6 +115,11 @@ func loadConfig(path string, urls []string) (*Config, error) {
 		}
 		if err := yaml.Unmarshal(data, cfg); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+	}
+	for name, dst := range map[string]*string{"SYNTHUSERS_SLACK_URL": &cfg.Alerts.SlackURL, "SYNTHUSERS_DISCORD_URL": &cfg.Alerts.DiscordURL} {
+		if v := os.Getenv(name); v != "" {
+			*dst = v
 		}
 	}
 	for _, raw := range urls {
@@ -255,6 +267,17 @@ func run(configPath string, urls []string) error {
 		eng.UseJS(jsChecker)
 	} else {
 		logger.Info("js checks disabled (set js.enabled: true to turn them on)")
+	}
+
+	// Optional Slack/Discord alerts.
+	if cfg.Alerts.SlackURL != "" || cfg.Alerts.DiscordURL != "" {
+		n, err := alerts.New(alerts.Options{SlackURL: cfg.Alerts.SlackURL, DiscordURL: cfg.Alerts.DiscordURL,
+			MinSeverity: cfg.Alerts.MinSeverity, Logger: logger})
+		if err != nil {
+			return err
+		}
+		eng.UseNotifier(n)
+		logger.Info("alerts on", "slack", cfg.Alerts.SlackURL != "", "discord", cfg.Alerts.DiscordURL != "")
 	}
 
 	// Targets from config.
