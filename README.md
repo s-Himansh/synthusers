@@ -270,3 +270,8 @@ every issue family is detected, deduplicated, and auto-resolved after a fix.
   sidecar (`js.remote_url`). Without one, JS checks are skipped gracefully
   — everything else keeps working.
 - The in-memory store resets on restart; use Postgres for history.
+
+## License
+
+[MIT](LICENSE). The embedded Geist fonts are under the
+[SIL Open Font License 1.1](httpui/static/fonts/OFL.txt).
