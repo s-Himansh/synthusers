@@ -1,4 +1,4 @@
-module synthusers
+module github.com/s-Himansh/synthusers
 
 go 1.27.4
 

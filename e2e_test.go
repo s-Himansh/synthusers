@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"synthusers"
-	"synthusers/checkers"
-	"synthusers/examples/brokensite"
-	"synthusers/explorer"
-	"synthusers/httpui"
-	"synthusers/journey"
+	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/checkers"
+	"github.com/s-Himansh/synthusers/examples/brokensite"
+	"github.com/s-Himansh/synthusers/explorer"
+	"github.com/s-Himansh/synthusers/httpui"
+	"github.com/s-Himansh/synthusers/journey"
 )
 
 // startBrokensite runs the demo site on two random free ports and returns

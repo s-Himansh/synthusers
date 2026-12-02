@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"synthusers"
-	"synthusers/checkers"
+	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/checkers"
 )
 
 // TestEngineRunOnce exercises the full in-process pipeline against a small

@@ -8,7 +8,7 @@ import (
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 func TestStoreLifecycle(t *testing.T) {

@@ -38,7 +38,7 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // Options configure the real-browser journey runner.

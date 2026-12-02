@@ -6,7 +6,7 @@
 # then open http://localhost:8080
 
 server:
-  addr: :8080                  # dashboard (UI + JSON API)
+  addr: 127.0.0.1:8080         # dashboard (UI + JSON API); no login, so keep it local
 
 store:
   backend: memory              # memory | postgres
@@ -35,10 +35,11 @@ checks:
 
 js:
   enabled: true                # load a sample of pages in a real browser
-  remote_url: http://127.0.0.1:9222   # headless-shell sidecar (docker compose provides one)
-  # exec_path: /usr/bin/chromium      # or a local Chrome/Chromium
+  # Uses the Chrome/Chromium on PATH; without one, JS checks are skipped.
+  # exec_path: /usr/bin/chromium        # a specific local binary
+  # remote_url: http://127.0.0.1:9222   # or a running headless-shell
   timeout: 45s
-  sample_default: 3            # pages per run JS-checked when target has no js.sample
+  sample_default: 3            # pages per run JS-checked when target has no js.sample (-1 there = none)
 
 # Extra visitor identities. The six built-in personas (chrome-windows,
 # chrome-linux, firefox-windows, safari-mac, edge-windows, iphone-safari)

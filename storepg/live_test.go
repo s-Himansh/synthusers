@@ -8,7 +8,7 @@ import (
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // TestLiveBridgeCrossInstance: two engines over two pools of the same

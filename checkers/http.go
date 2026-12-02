@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // Finding aliases the engine's finding type for terser checker code.

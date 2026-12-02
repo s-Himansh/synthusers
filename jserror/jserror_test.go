@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"synthusers"
+	"github.com/s-Himansh/synthusers"
 )
 
 // TestHealthyDetection only asserts the graceful-degradation contract: with

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"synthusers"
-	"synthusers/checkers"
+	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/checkers"
 )
 
 // Options set engine-wide defaults; per-target values (Target.MaxPages,
