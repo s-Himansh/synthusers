@@ -70,7 +70,20 @@ configs/               example.yaml (every key documented), docker.yaml,
 deploy/                Dockerfiles + docker-compose.yml (full stack)
 ```
 
-## Quick start (60 seconds, no dependencies)
+## Quick start
+
+Watch your own site (needs Go; no config file or database):
+
+```bash
+go install github.com/s-Himansh/synthusers/cmd/synthusersd@latest
+synthusersd https://your-site.com     # then open http://localhost:8080
+```
+
+It visits every 5 minutes at up to 2 requests per second, and loads a few
+pages in Chrome if one is on your `PATH`. History is kept in memory, so it
+resets on restart. Only point it at sites you are allowed to test.
+
+### Try it on the demo shop
 
 ```bash
 make build
@@ -84,8 +97,8 @@ scripts (incl. one referenced from CSS), dead links, an HTTP 500, a soft
 404, mixed content on the HTTPS site, a slow endpoint, a 10-day TLS
 certificate, and a failing login journey.
 
-Run it against your own site: `cp configs/example.yaml configs/local.yaml`,
-edit `targets:`, then `make run` (or POST to `/api/targets` at runtime).
+For journeys, schedules or Postgres, use a config file:
+`cp configs/example.yaml configs/local.yaml`, edit `targets:`, then `make run`.
 
 ## The dashboard
 
