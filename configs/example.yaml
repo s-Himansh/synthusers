@@ -104,3 +104,17 @@ targets:
   #   js:
   #     sample: 3              # random visited pages loaded in Chrome per visit
   #     always: [/, /checkout]  # plus these on every visit (paths or full URLs)
+
+# AutoFlow: automatically discover forms (login, signup, contact, ...) and
+# exercise them as synthetic users on every run. Zero configuration required
+# beyond enabling. Manual journeys above keep running alongside auto-discovered
+# ones.
+# autoflow:
+#   enabled: true           # set to true to turn on automatic form discovery
+#   max_flows: 5            # max auto-flows per target per run
+#   max_pages: 8            # pages to crawl while looking for forms
+#   max_depth: 2            # how far from the start page to crawl
+#   allow_post: true        # actually submit forms (false = discovery only)
+#   # ignore_paths: ["/logout", "/delete"]  # never touch these URL prefixes
+#   # credentials:
+#   #   login: { username: "bob", password: "s3cr3t" }  # known test accounts
