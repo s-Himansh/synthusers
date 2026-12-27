@@ -140,6 +140,9 @@ func (c *assetsChecker) probeSubresource(ctx context.Context, f synthusers.Fetch
 		if p == nil {
 			p = &synthusers.FetchedPage{URL: r.URL, Err: err}
 		}
+		if errors.Is(p.Err, synthusers.ErrURLFiltered) {
+			return nil
+		}
 		cache.Put(key, p.Status, errString(p.Err))
 	}
 	sev := synthusers.SevWarning
@@ -214,6 +217,9 @@ func (c *assetsChecker) probeLink(ctx context.Context, f synthusers.Fetcher, r R
 		cancel()
 		if p == nil {
 			p = &synthusers.FetchedPage{URL: r.URL, Err: err}
+		}
+		if errors.Is(p.Err, synthusers.ErrURLFiltered) {
+			return nil
 		}
 		cache.Put(key, p.Status, errString(p.Err))
 	}

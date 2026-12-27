@@ -58,7 +58,9 @@ linked from 40 pages is **one** issue with a growing occurrence count.
                        Store interface, memory store
 checkers/              http / assets / content detectors
 explorer/              free-roaming human-like crawler
-journey/               scripted flow player + small CSS selector engine
+journey/               scripted HTTP flow player + small CSS selector engine
+browserjourney/        scripted journeys in Chrome
+autoflow/              optional HTML form discovery and journey generation
 jserror/               headless-Chrome (chromedp) JS error detector
 storepg/               PostgreSQL store (pgx) + embedded schema
 httpui/                dashboard: JSON API + embedded single-page UI
@@ -174,6 +176,50 @@ fields, checkboxes, selects, method/action from the markup), `click`
 regex / headers / max_ms), `think` (human pause). Selectors support
 `tag`, `#id`, `.class`, `[attr]`, `[attr=v]`, `[attr*=v]` and descendant
 combinators — enough for real forms without a full CSS engine.
+
+## AutoFlow
+
+AutoFlow discovers forms in server-rendered HTML and can replay them through
+the configured HTTP or Chrome journey runner. Start with the demo shop and
+add this top-level section to a copy of `configs/example.yaml`.
+
+```yaml
+autoflow:
+  enabled: true
+  allow_post: false
+  max_pages: 8
+  max_depth: 2
+  max_flows: 5
+  ignore_paths: ["/admin", "/internal"]
+```
+
+With `allow_post: false` (the default), each visitor logs the number of
+eligible flows and runs only the manual journeys. AutoFlow is disabled for
+`mode: explorer`. Page and depth limits on a target can lower the discovery
+budgets. The crawl follows same-origin links and skips destructive path
+segments starting with logout, signout, delete, remove or cancel, plus the
+configured path prefixes. These restrictions are specific to AutoFlow.
+The explorer, manual journeys and JavaScript sampling run independently.
+
+**Enable replay only on disposable test sites.** Setting `allow_post: true`
+enables real GET and POST form submissions across eligible targets. A page
+can create accounts, send messages or place orders. The checks on discovered
+links and actions cannot constrain what a page's JavaScript does. Chrome
+networking also runs outside the engine's HTTP rate limiter.
+
+For the demo login, add `credentials: {login: {username: demo, password: hunter2}}`
+under `autoflow`. Credentials are shared by flow kind across YAML target
+start URLs and used only for POST forms. Use throwaway accounts and keep
+local configuration out of version control.
+
+AutoFlow runs generated journeys after manual ones. It infers login, signup,
+contact, search, checkout or other from the form action and fields. It skips
+ambiguous selectors, unsupported actions and password forms using GET.
+Hidden inputs keep their server-provided values. HTTP replay expects a final
+200, and both runners look for “welcome” on login/signup or “thank” on
+contact, ignoring case. These English checks are heuristics. Write a manual
+journey for site-specific success criteria. Look for `autoflow:` in journey
+names in the dashboard. A later successful replay resolves the same issue.
 
 ## Using it as a Go library
 

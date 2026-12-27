@@ -175,6 +175,9 @@ type Step struct {
 type Journey struct {
 	Name  string `json:"name" yaml:"name"`
 	Steps []Step `json:"steps" yaml:"steps"`
+	// AllowURL optionally limits generated journeys to approved destinations.
+	// It is a runtime policy, never part of the stored target.
+	AllowURL func(*url.URL) bool `json:"-" yaml:"-"`
 }
 
 // Target is one website (or one section of a site) the synthetic users live

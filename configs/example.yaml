@@ -104,3 +104,16 @@ targets:
   #   js:
   #     sample: 3              # random visited pages loaded in Chrome per visit
   #     always: [/, /checkout]  # plus these on every visit (paths or full URLs)
+
+# AutoFlow runs for journey and both targets. Start with discovery only.
+# Enable submissions only on isolated test sites where real side effects are safe.
+# Manual journeys and the explorer run independently of these controls.
+# autoflow:
+#   enabled: true
+#   max_flows: 5            # eligible forms per visitor
+#   max_pages: 8            # discovery requests per visitor
+#   max_depth: 2            # link hops from start_url
+#   allow_post: false       # true enables replay of both GET and POST forms
+#   ignore_paths: ["/internal", "/admin"]  # additional path prefixes
+#   credentials:            # disposable test accounts only, for POST forms
+#     login: { username: "demo", password: "hunter2" }   # bundled shop

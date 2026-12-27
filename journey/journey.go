@@ -58,6 +58,9 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 		return nil, nil, fmt.Errorf("invalid start_url %q: %w", t.StartURL, err)
 	}
 	scope := "journey:" + j.Name
+	if j.AllowURL != nil {
+		ctx = synthusers.WithURLFilter(ctx, j.AllowURL)
+	}
 
 	// Findings from page loads along the way (broken assets, slow pages,
 	// HTTP errors...) must survive: a journey that fails later still

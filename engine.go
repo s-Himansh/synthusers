@@ -827,6 +827,17 @@ func (e *Engine) fetch(ctx context.Context, client *http.Client, t *Target, pers
 	return e.doFetch(ctx, client, t, persona, http.MethodGet, rawURL, nil, "", maxBytes)
 }
 
+type urlFilterKey struct{}
+
+// ErrURLFiltered distinguishes a deliberately skipped URL from an outage.
+var ErrURLFiltered = errors.New("URL excluded by visit policy")
+
+// WithURLFilter restricts the engine's HTTP fetches, including redirect hops,
+// for the lifetime of this context. It does not control browser networking.
+func WithURLFilter(ctx context.Context, allow func(*url.URL) bool) context.Context {
+	return context.WithValue(ctx, urlFilterKey{}, allow)
+}
+
 // doFetch executes one request with timing, redirect tracking and body
 // limits. Transport errors are returned as data (page.Err), not Go errors.
 func (e *Engine) doFetch(ctx context.Context, client *http.Client, t *Target, persona Persona, method, rawURL string, body io.Reader, contentType string, maxBytes int64) (*FetchedPage, error) {
@@ -843,6 +854,10 @@ func (e *Engine) doFetch(ctx context.Context, client *http.Client, t *Target, pe
 	if err != nil {
 		return nil, err
 	}
+	allow, _ := ctx.Value(urlFilterKey{}).(func(*url.URL) bool)
+	if allow != nil && !allow(req.URL) {
+		return nil, ErrURLFiltered
+	}
 	setPersonaHeaders(req, persona, t)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -852,6 +867,9 @@ func (e *Engine) doFetch(ctx context.Context, client *http.Client, t *Target, pe
 	var hops []string
 	c := *client
 	c.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		if allow != nil && !allow(r.URL) {
+			return ErrURLFiltered
+		}
 		hops = append(hops, via[len(via)-1].URL.String())
 		if len(via) > 10 {
 			return errors.New("stopped after 10 redirects")

@@ -30,6 +30,7 @@ import (
 
 	"github.com/s-Himansh/synthusers"
 	"github.com/s-Himansh/synthusers/alerts"
+	"github.com/s-Himansh/synthusers/autoflow"
 	"github.com/s-Himansh/synthusers/browserjourney"
 	"github.com/s-Himansh/synthusers/checkers"
 	"github.com/s-Himansh/synthusers/explorer"
@@ -88,6 +89,8 @@ type Config struct {
 		Timeout   synthusers.Duration `yaml:"timeout"`
 	} `yaml:"browser_journey"`
 
+	AutoFlow autoflow.Options `yaml:"autoflow"`
+
 	Alerts struct {
 		SlackURL    string              `yaml:"slack_url"`    // env SYNTHUSERS_SLACK_URL wins
 		DiscordURL  string              `yaml:"discord_url"`  // env SYNTHUSERS_DISCORD_URL wins
@@ -121,6 +124,11 @@ func loadConfig(path string, urls []string) (*Config, error) {
 		if v := os.Getenv(name); v != "" {
 			*dst = v
 		}
+	}
+	// Never apply configured credentials to a dashboard-added site.
+	cfg.AutoFlow.CredentialSites = make(map[string]bool)
+	for _, t := range cfg.Targets {
+		cfg.AutoFlow.CredentialSites[t.StartURL] = true
 	}
 	for _, raw := range urls {
 		u, err := url.Parse(raw)
@@ -242,18 +250,27 @@ func run(configPath string, urls []string) error {
 		MaxDepth: cfg.Explorer.MaxDepth,
 	}))
 	var bjRunner *browserjourney.Runner
+	var journeyRunner synthusers.Runner
 	if cfg.BrowserJourney.Enabled {
 		bjRunner = browserjourney.New(browserjourney.Options{
 			RemoteURL: cfg.BrowserJourney.RemoteURL,
 			ExecPath:  cfg.BrowserJourney.ExecPath,
 			Timeout:   cfg.BrowserJourney.Timeout.Std(),
 		})
-		eng.SetRunner("journey", bjRunner)
+		journeyRunner = bjRunner
 		logger.Info("journey runner: real browser (browser_journey.enabled)")
 	} else {
-		eng.SetRunner("journey", journey.New())
+		journeyRunner = journey.New()
 		logger.Info("journey runner: HTTP-level (set browser_journey.enabled: true for a real browser)")
 	}
+
+	// AutoFlow discovers forms before delegating to the selected journey runner.
+	if cfg.AutoFlow.Enabled {
+		journeyRunner = autoflow.New(cfg.AutoFlow, journeyRunner)
+		logger.Info("autoflow: automatic form discovery enabled", "replay", cfg.AutoFlow.AllowPOST)
+	}
+
+	eng.SetRunner("journey", journeyRunner)
 
 	// Optional real-browser JS checks.
 	var jsChecker *jserror.Checker
