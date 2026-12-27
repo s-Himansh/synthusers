@@ -63,14 +63,14 @@ func (o Options) withDefaults() Options {
 
 // Runner implements synthusers.Runner using a real headless browser.
 type Runner struct {
-	opts         Options
-	logger       *slog.Logger
-	probeOnce    sync.Once
-	probed       atomic.Bool // set after probe; healthy/reason are final then
-	healthy      bool
-	reason       string
-	baseCtx      context.Context
-	baseCancel   context.CancelFunc
+	opts       Options
+	logger     *slog.Logger
+	probeOnce  sync.Once
+	probed     atomic.Bool // set after probe; healthy/reason are final then
+	healthy    bool
+	reason     string
+	baseCtx    context.Context
+	baseCancel context.CancelFunc
 }
 
 // New builds a synthusers.Runner that replays journeys in a real browser.
@@ -220,6 +220,9 @@ func (r *Runner) execPath() string {
 func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synthusers.Journey, tab context.Context) ([]synthusers.Finding, []string, error) {
 	t := req.Target
 	scope := "browserjourney:" + j.Name
+	if j.AllowURL != nil {
+		ctx = synthusers.WithURLFilter(ctx, j.AllowURL)
+	}
 
 	base, err := url.Parse(t.StartURL)
 	if err != nil || base.Host == "" {
@@ -251,6 +254,12 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if err != nil {
 				return fail(i, "goto "+step.Goto+": "+err.Error())
 			}
+			if j.AllowURL != nil {
+				u, err := url.Parse(next)
+				if err != nil || !j.AllowURL(u) {
+					return fail(i, "navigation outside the allowed site")
+				}
+			}
 			current = next
 			visited = append(visited, current)
 			pageFindings = append(pageFindings, r.checkPage(ctx, req, t, current)...)
@@ -261,7 +270,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			}
 
 		case step.Submit != "":
-			if err := r.submit(tab, step.Submit); err != nil {
+			if err := r.submit(tab, step.Submit, j.AllowURL); err != nil {
 				return fail(i, "submit "+step.Submit+": "+err.Error())
 			}
 			if cur, e := currentURL(tab); e == nil {
@@ -363,18 +372,36 @@ func (r *Runner) click(tab context.Context, selector string) error {
 	)
 }
 
-// submit clicks the form's submit button, or dispatches a submit event on
-// the form when there is no explicit submit control.
-func (r *Runner) submit(tab context.Context, selector string) error {
+// submit rechecks a generated form's live destination before clicking.
+// A script or submit control may have changed the action since discovery.
+func (r *Runner) submit(tab context.Context, selector string, allow func(*url.URL) bool) error {
 	selector = cssSelector(selector)
+	expected := ""
+	if allow != nil {
+		js := fmt.Sprintf(`document.querySelector(%s)?.action || ""`, strconv.Quote(selector))
+		action, err := chromedp.Run(tab, chromedp.Evaluate[string](js))
+		if err != nil {
+			return err
+		}
+		u, err := url.Parse(action)
+		if err != nil || !allow(u) {
+			return errors.New("form action outside the allowed site")
+		}
+		expected = action
+	}
 	js := fmt.Sprintf(`(function(){
 		var el = document.querySelector(%s);
 		if (!el) throw new Error("form not found: " + %s);
+		var expected = %s;
+		if (expected && (el.action !== expected || el.querySelector('[formaction],[formmethod]'))) {
+			throw new Error("form action changed");
+		}
 		var btn = el.querySelector('input[type=submit], button[type=submit], button:not([type])');
 		if (btn) { btn.click(); return "clicked"; }
-		el.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		if (expected) HTMLFormElement.prototype.requestSubmit.call(el);
+		else el.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 		return "submitted";
-	})();`, strconv.Quote(selector), strconv.Quote(selector))
+	})();`, strconv.Quote(selector), strconv.Quote(selector), strconv.Quote(expected))
 	_, err := chromedp.Run(tab, chromedp.Evaluate[string](js))
 	return err
 }
@@ -499,4 +526,3 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
-

@@ -89,13 +89,7 @@ type Config struct {
 		Timeout   synthusers.Duration `yaml:"timeout"`
 	} `yaml:"browser_journey"`
 
-	AutoFlow struct {
-		Enabled   bool              `yaml:"enabled"`
-		MaxFlows  int               `yaml:"max_flows"`
-		MaxPages  int               `yaml:"max_pages"`
-		MaxDepth  int               `yaml:"max_depth"`
-		AllowPOST bool              `yaml:"allow_post"`
-	} `yaml:"autoflow"`
+	AutoFlow autoflow.Options `yaml:"autoflow"`
 
 	Alerts struct {
 		SlackURL    string              `yaml:"slack_url"`    // env SYNTHUSERS_SLACK_URL wins
@@ -130,6 +124,11 @@ func loadConfig(path string, urls []string) (*Config, error) {
 		if v := os.Getenv(name); v != "" {
 			*dst = v
 		}
+	}
+	// Never apply configured credentials to a dashboard-added site.
+	cfg.AutoFlow.CredentialSites = make(map[string]bool)
+	for _, t := range cfg.Targets {
+		cfg.AutoFlow.CredentialSites[t.StartURL] = true
 	}
 	for _, raw := range urls {
 		u, err := url.Parse(raw)
@@ -259,31 +258,19 @@ func run(configPath string, urls []string) error {
 			Timeout:   cfg.BrowserJourney.Timeout.Std(),
 		})
 		journeyRunner = bjRunner
-		eng.SetRunner("journey", journeyRunner)
 		logger.Info("journey runner: real browser (browser_journey.enabled)")
 	} else {
 		journeyRunner = journey.New()
-		eng.SetRunner("journey", journeyRunner)
 		logger.Info("journey runner: HTTP-level (set browser_journey.enabled: true for a real browser)")
 	}
 
-	// Wrap with AutoFlow if enabled: discovers forms on each site and turns
-	// them into synthetic journeys (login, signup, contact, ...) with zero
-	// configuration. Manual journeys keep running alongside auto-discovered
-	// ones.
+	// AutoFlow discovers forms before delegating to the selected journey runner.
 	if cfg.AutoFlow.Enabled {
-		journeyRunner = autoflow.New(autoflow.Options{
-			Enabled:   cfg.AutoFlow.Enabled,
-			MaxFlows:  cfg.AutoFlow.MaxFlows,
-			MaxPages:  cfg.AutoFlow.MaxPages,
-			MaxDepth:  cfg.AutoFlow.MaxDepth,
-			AllowPOST: cfg.AutoFlow.AllowPOST,
-		}, journeyRunner)
-		eng.SetRunner("journey", journeyRunner)
-		logger.Info("autoflow: automatic form discovery enabled",
-			"max_flows", cfg.AutoFlow.MaxFlows,
-			"max_pages", cfg.AutoFlow.MaxPages)
+		journeyRunner = autoflow.New(cfg.AutoFlow, journeyRunner)
+		logger.Info("autoflow: automatic form discovery enabled", "replay", cfg.AutoFlow.AllowPOST)
 	}
+
+	eng.SetRunner("journey", journeyRunner)
 
 	// Optional real-browser JS checks.
 	var jsChecker *jserror.Checker

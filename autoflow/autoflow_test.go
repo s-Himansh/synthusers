@@ -135,9 +135,9 @@ func TestInputSelector(t *testing.T) {
 }
 
 func TestFormSelector(t *testing.T) {
-	got := formSelector(Form{Action: "/account/login", URL: "https://example.com/"})
-	if !strings.Contains(got, "form[action*=") {
-		t.Errorf("formSelector: %q does not contain form[action*=", got)
+	forms := extractForms([]byte(`<form method="post" action="/account/login"><input name="User"></form>`), "https://example.com/")
+	if len(forms) != 1 || forms[0].Selector != `form[action="/account/login"][method="post"]` || forms[0].Inputs[0].Name != "User" {
+		t.Fatalf("unexpected form: %+v", forms)
 	}
 }
 
@@ -154,5 +154,19 @@ func TestIgnorePath(t *testing.T) {
 	}
 	if r.ignorePath("/signup") {
 		t.Error("ignorePath(/signup) should be false")
+	}
+}
+
+func TestUnsafeOrAmbiguousFormsAreSkipped(t *testing.T) {
+	for _, body := range []string{
+		`<form action="/login" method="get"><input type="password" name="pw"></form>`,
+		`<form action="/a"><input name="q"></form><form action="/a"><input name="other"></form>`,
+		`<form action="/%ZZ"><input name="q"></form>`,
+		`<base href="https://other.test/"><form action="/login"><input name="q"></form>`,
+		`<form action="/ok"><input name="x"><button formaction="/delete"></button></form>`,
+	} {
+		if forms := extractForms([]byte(body), "https://shop.test/"); len(forms) != 0 {
+			t.Errorf("unexpected forms %+v for %s", forms, body)
+		}
 	}
 }

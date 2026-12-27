@@ -15,7 +15,14 @@ func valueFor(in Input, kind string, creds map[string]string) string {
 			if v, ok := creds["password"]; ok && v != "" {
 				return v
 			}
-		case typ == "email", typ == "text":
+		case typ == "email", strings.Contains(name, "email"):
+			if v := creds["email"]; v != "" {
+				return v
+			}
+			if v := creds["username"]; v != "" {
+				return v
+			}
+		case typ == "text" && (strings.Contains(name, "user") || strings.Contains(name, "login") || kind == "login"):
 			if v, ok := creds["username"]; ok && v != "" {
 				return v
 			}
@@ -43,8 +50,8 @@ func valueFor(in Input, kind string, creds map[string]string) string {
 	case strings.Contains(name, "phone") || strings.Contains(ph, "phone") ||
 		strings.Contains(name, "tel") || strings.Contains(ph, "tel"):
 		return "555-0100"
-	case strings.Contains(name, "search") || strings.Contains(name, "query") ||
-		strings.Contains(name, "q") || strings.Contains(ph, "search") ||
+	case typ == "search" || strings.Contains(name, "search") || strings.Contains(name, "query") ||
+		name == "q" || strings.Contains(ph, "search") ||
 		strings.Contains(ph, "query"):
 		return "autoflow"
 	case typ == "textarea":

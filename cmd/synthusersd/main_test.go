@@ -53,3 +53,29 @@ func TestLoadConfigURLs(t *testing.T) {
 		t.Fatalf("file + URL: cfg = %+v, err = %v", cfg, err)
 	}
 }
+
+func TestLoadConfigAutoFlow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.yaml")
+	data := `targets:
+  - {id: shop, start_url: "https://shop.test/"}
+autoflow:
+  enabled: true
+  ignore_paths: [/internal, /admin]
+  credentials:
+    login: {username: demo, password: sample}
+`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadConfig(path, []string{"https://cli.test/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := cfg.AutoFlow
+	if !opts.CredentialSites["https://shop.test/"] || opts.CredentialSites["https://cli.test/"] {
+		t.Fatal("credentials should only apply to YAML sites")
+	}
+	if !opts.Enabled || opts.AllowPOST || len(opts.IgnorePaths) != 2 || opts.IgnorePaths[1] != "/admin" || opts.Credentials["login"]["username"] != "demo" || opts.Credentials["login"]["password"] != "sample" {
+		t.Fatal("expected AutoFlow paths, test credentials, and discovery-only default")
+	}
+}

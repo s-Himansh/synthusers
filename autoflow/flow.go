@@ -11,10 +11,10 @@ func inferFlows(forms []Form, maxFlows int, creds map[string]map[string]string) 
 	for _, f := range forms {
 		kind := classifyKind(f)
 		flows = append(flows, Flow{
-			Name:   flowName(kind, f),
-			Kind:   kind,
-			Forms:  []Form{f},
-			Creds:  creds[kind],
+			Name:  flowName(kind, f),
+			Kind:  kind,
+			Forms: []Form{f},
+			Creds: creds[kind],
 		})
 	}
 	if len(flows) > maxFlows {
@@ -25,8 +25,10 @@ func inferFlows(forms []Form, maxFlows int, creds map[string]map[string]string) 
 
 // classifyKind guesses the kind of user flow a form represents.
 func classifyKind(f Form) string {
-	u, _ := url.Parse(f.Action)
-	path := strings.ToLower(u.Path)
+	var path string
+	if u, err := url.Parse(f.Action); err == nil {
+		path = strings.ToLower(u.Path)
+	}
 
 	switch {
 	case strings.Contains(path, "login") || strings.Contains(path, "signin") ||
@@ -80,7 +82,9 @@ func classifyKind(f Form) string {
 }
 
 func flowName(kind string, f Form) string {
-	return "autoflow:" + kind + ":" + slug(f.Action)
+	// Do not include query values (such as transient tokens) in issue labels.
+	action, _, _ := strings.Cut(f.Action, "?")
+	return "autoflow:" + kind + ":" + slug(action)
 }
 
 func slug(s string) string {
