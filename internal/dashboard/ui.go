@@ -1,7 +1,7 @@
-// Package httpui serves the dashboard of a synthusers engine: a JSON API
+// Package dashboard serves the dashboard of a synthusers engine: a JSON API
 // over the engine and its store, plus an embedded single-page UI (no
 // external assets, works offline).
-package httpui
+package dashboard
 
 import (
 	"embed"

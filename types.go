@@ -9,7 +9,7 @@
 // The zero-dependency way to use the library:
 //
 //	eng := synthusers.New(synthusers.Config{}, synthusers.NewMemoryStore())
-//	eng.Use(checkers.HTTP(), checkers.Assets(), checkers.Content())
+//	eng.Use(checks.HTTP(), checks.Assets(), checks.Content())
 //	eng.UseJS(jserror.New(jserror.Options{})) // optional, needs a browser
 //	eng.AddTarget(synthusers.Target{ID: "shop", StartURL: "https://shop.example.com"})
 //	eng.Start(ctx)

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/checkers"
+	"github.com/s-Himansh/synthusers/checks"
 )
 
 // Options set engine-wide defaults; per-target values (Target.MaxPages,
@@ -141,7 +141,7 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 // harvestLinks extracts same-host, not-yet-seen links from a page body.
 func harvestLinks(body []byte, baseURL *url.URL, host string, visited map[string]bool) []string {
 	var fresh []string
-	for _, link := range checkers.ExtractLinks(body, baseURL) {
+	for _, link := range checks.ExtractLinks(body, baseURL) {
 		u, err := url.Parse(link)
 		if err != nil {
 			continue

@@ -1,8 +1,8 @@
-// Package checkers implements the page-level problem detectors of the
+// Package checks implements the page-level problem detectors of the
 // synthetic users: HTTP status/latency/TLS, broken assets and links, mixed
 // content and content assertions/soft-404s. Each checker implements the
 // synthusers.Checker interface and is wired with Engine.Use.
-package checkers
+package checks
 
 import (
 	"bytes"

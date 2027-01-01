@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/checkers"
+	"github.com/s-Himansh/synthusers/checks"
 )
 
 // modernSite behaves like a JavaScript-heavy site.
@@ -127,8 +127,8 @@ func TestVisitsDoNotShareCookies(t *testing.T) {
 func TestCheckersSeeBrowserPages(t *testing.T) {
 	srv, r := modernSite(t), newRunner(t)
 	e := synthusers.New(synthusers.Config{}, synthusers.NewMemoryStore())
-	e.Use(checkers.HTTP(checkers.HTTPOptions{}))
-	e.Use(checkers.Assets(checkers.AssetsOptions{}))
+	e.Use(checks.HTTP(checks.HTTPOptions{}))
+	e.Use(checks.Assets(checks.AssetsOptions{}))
 	req := visitRequest(srv.URL, synthusers.Step{Goto: "/broken"}, synthusers.Step{Goto: "/gone"})
 	req.CheckPage = e.CheckPage
 	findings, _, err := r.Run(t.Context(), req)

@@ -5,13 +5,14 @@ import (
 	"log/slog"
 	"net/http/cookiejar"
 
-	"golang.org/x/net/html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
+
+	"golang.org/x/net/html"
 
 	"github.com/s-Himansh/synthusers"
 )

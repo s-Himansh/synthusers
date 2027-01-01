@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/checkers"
+	"github.com/s-Himansh/synthusers/checks"
 )
 
 // TestLiveEvents checks a run streams start → page → probes → issue → end,
@@ -24,7 +24,7 @@ func TestLiveEvents(t *testing.T) {
 	defer srv.Close()
 
 	eng := synthusers.New(synthusers.Config{DisableDelays: true, RateLimit: 100, Timeout: 5 * time.Second}, synthusers.NewMemoryStore())
-	eng.Use(checkers.Assets(checkers.AssetsOptions{}))
+	eng.Use(checks.Assets(checks.AssetsOptions{}))
 	eng.SetRunner("explorer", inlineRunner{pages: []string{srv.URL + "/"}})
 	if err := eng.AddTarget(synthusers.Target{ID: "shop", StartURL: srv.URL + "/", Mode: synthusers.ModeExplorer, Enabled: true}); err != nil {
 		t.Fatal(err)

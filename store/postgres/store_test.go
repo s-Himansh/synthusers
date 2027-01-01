@@ -1,4 +1,4 @@
-package storepg
+package postgres
 
 import (
 	"context"
