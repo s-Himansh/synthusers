@@ -1,4 +1,4 @@
-package synthusers_test
+package e2e
 
 import (
 	"context"
@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/checkers"
-	"github.com/s-Himansh/synthusers/examples/brokensite"
-	"github.com/s-Himansh/synthusers/explorer"
-	"github.com/s-Himansh/synthusers/httpui"
-	"github.com/s-Himansh/synthusers/journey"
+	"github.com/s-Himansh/synthusers/checks"
+	"github.com/s-Himansh/synthusers/internal/brokensite"
+	"github.com/s-Himansh/synthusers/internal/dashboard"
+	"github.com/s-Himansh/synthusers/runners/explorer"
+	"github.com/s-Himansh/synthusers/runners/journey"
 )
 
 // startBrokensite runs the demo site on two random free ports and returns
@@ -74,9 +74,9 @@ func TestE2EFullStack(t *testing.T) {
 		Timeout:       20 * time.Second,
 		RunTimeout:    3 * time.Minute,
 	}, synthusers.NewMemoryStore())
-	eng.Use(checkers.HTTP(checkers.HTTPOptions{SlowThreshold: 3 * time.Second}))
-	eng.Use(checkers.Assets(checkers.AssetsOptions{}))
-	eng.Use(checkers.Content())
+	eng.Use(checks.HTTP(checks.HTTPOptions{SlowThreshold: 3 * time.Second}))
+	eng.Use(checks.Assets(checks.AssetsOptions{}))
+	eng.Use(checks.Content())
 	eng.SetRunner("explorer", explorer.New(explorer.Options{MaxPages: 15, MaxDepth: 3}))
 	eng.SetRunner("journey", journey.New())
 
@@ -165,7 +165,7 @@ func TestE2EFullStack(t *testing.T) {
 	}
 
 	// The dashboard reads the same store.
-	uiSrv := httptest.NewServer(httpui.Handler(eng))
+	uiSrv := httptest.NewServer(dashboard.Handler(eng))
 	defer uiSrv.Close()
 	respBody, err := fetchJSON(uiSrv.URL + "/api/issues?status=open&limit=200")
 	if err != nil {
@@ -244,7 +244,7 @@ func TestE2EResolutionCycle(t *testing.T) {
 
 	eng := synthusers.New(synthusers.Config{DisableDelays: true, RateLimit: 100, Timeout: 10 * time.Second},
 		synthusers.NewMemoryStore())
-	eng.Use(checkers.Assets(checkers.AssetsOptions{}))
+	eng.Use(checks.Assets(checks.AssetsOptions{}))
 	eng.SetRunner("explorer", explorer.New(explorer.Options{MaxPages: 2}))
 
 	tgt := synthusers.Target{ID: "r", StartURL: srv.URL + "/", Mode: synthusers.ModeExplorer, Enabled: true}

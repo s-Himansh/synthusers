@@ -2,7 +2,7 @@
 #   make up        (or: docker compose -f deploy/docker-compose.yml up -d)
 #   open http://localhost:8080
 #
-# The bundled demo site (examples/brokensite) runs too, so the dashboard
+# The bundled demo site (internal/brokensite) runs too, so the dashboard
 # lights up with issues immediately. Remove the brokensite service and the
 # demo target in configs/docker.yaml for real use.
 services:

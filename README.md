@@ -19,7 +19,7 @@ a Go library, and driven by exploration instead of only hand-written checks.
    (API / YAML)       │   ├─ scheduler (per-target cadence, sharding)│
                       │   ├─ explorer runner  (free-roam crawler)    │
                       │   ├─ journey runner   (scripted flows)       │
-                      │   ├─ checkers: http · assets · content       │
+                      │   ├─ checks: http · assets · content         │
                       │   ├─ jserror runner   (headless Chrome)      │
                       │   └─ issue pipeline (fingerprint → store)    │
                       │  Dashboard: JSON API + UI   Store: pg | mem  │
@@ -56,18 +56,21 @@ linked from 40 pages is **one** issue with a growing occurrence count.
 *.go (root)            core library (import "github.com/s-Himansh/synthusers"): types, Engine,
                        scheduler, personas, rate limiting, live events,
                        Store interface, memory store
-checkers/              http / assets / content detectors
-explorer/              free-roaming human-like crawler
-journey/               scripted HTTP flow player + small CSS selector engine
-browserjourney/        scripted journeys in Chrome
-autoflow/              optional HTML form discovery and journey generation
-jserror/               headless-Chrome (chromedp) JS error detector
-storepg/               PostgreSQL store (pgx) + embedded schema
-httpui/                dashboard: JSON API + embedded single-page UI
-alerts/                Slack and Discord alerts
+runners/               what a visit does
+  explorer/            free-roaming human-like crawler
+  journey/             scripted HTTP flow player + small CSS selector engine
+  browserjourney/      scripted journeys in Chrome
+  autoflow/            optional HTML form discovery and journey generation
+checks/                http / assets / content detectors
+  jserror/             headless-Chrome (chromedp) JS error detector
+store/postgres/        PostgreSQL store (pgx) + embedded schema
+internal/              used by the daemon only, not importable
+  dashboard/           JSON API + embedded single-page UI
+  alerts/              Slack and Discord alerts
+  brokensite/          the deliberately broken demo site
 cmd/synthusersd/       the daemon (YAML config, one binary)
 cmd/brokensite/        runs the demo site
-examples/brokensite/   the deliberately broken demo site (importable package)
+test/e2e/              full-stack tests against the demo site
 configs/               example.yaml (every key documented), docker.yaml,
                        local.yaml (yours, git-ignored)
 deploy/                Dockerfiles + docker-compose.yml (full stack)
@@ -177,6 +180,12 @@ regex / headers / max_ms), `think` (human pause). Selectors support
 `tag`, `#id`, `.class`, `[attr]`, `[attr=v]`, `[attr*=v]` and descendant
 combinators — enough for real forms without a full CSS engine.
 
+Journeys run over plain HTTP by default, so page scripts don't run. Set
+`browser_journey.enabled: true` to replay them in Chrome, which JavaScript
+sites need. There, each step waits up to `browser_journey.wait` (10s) for its
+element or expected text to appear, `max_ms` limits that wait, and
+every visitor starts each visit with no cookies.
+
 ## AutoFlow
 
 AutoFlow discovers forms in server-rendered HTML and can replay them through
@@ -226,15 +235,15 @@ names in the dashboard. A later successful replay resolves the same issue.
 ```go
 import (
     "github.com/s-Himansh/synthusers"
-    "github.com/s-Himansh/synthusers/checkers"
-    "github.com/s-Himansh/synthusers/explorer"
-    "github.com/s-Himansh/synthusers/journey"
+    "github.com/s-Himansh/synthusers/checks"
+    "github.com/s-Himansh/synthusers/runners/explorer"
+    "github.com/s-Himansh/synthusers/runners/journey"
 )
 
 eng := synthusers.New(synthusers.Config{Interval: 5 * time.Minute}, synthusers.NewMemoryStore())
-eng.Use(checkers.HTTP(checkers.HTTPOptions{SlowThreshold: 3 * time.Second}))
-eng.Use(checkers.Assets(checkers.AssetsOptions{}))
-eng.Use(checkers.Content())
+eng.Use(checks.HTTP(checks.HTTPOptions{SlowThreshold: 3 * time.Second}))
+eng.Use(checks.Assets(checks.AssetsOptions{}))
+eng.Use(checks.Content())
 eng.SetRunner("explorer", explorer.New(explorer.Options{MaxPages: 20}))
 eng.SetRunner("journey", journey.New())
 _ = eng.AddTarget(synthusers.Target{ID: "shop", StartURL: "https://shop.example.com/"})
@@ -242,7 +251,7 @@ eng.Start(ctx) // returns immediately; cancel ctx to stop
 ```
 
 Optional pieces: `eng.UseJS(jserror.New(jserror.Options{RemoteURL: "http://chrome:9222"}))`
-for browser checks, `storepg.New(ctx, dsn)` for a durable store, and
+for browser checks, `postgres.New(ctx, dsn)` for a durable store, and
 `eng.NewFetcher(target, persona)` if you write your own runner.
 The core package depends only on the standard library plus
 `golang.org/x/net`; every optional capability is a subpackage you wire in.
@@ -341,4 +350,4 @@ CI, so Chrome and Postgres are always covered there.
 ## License
 
 [MIT](LICENSE). The embedded Geist fonts are under the
-[SIL Open Font License 1.1](httpui/static/fonts/OFL.txt).
+[SIL Open Font License 1.1](internal/dashboard/static/fonts/OFL.txt).

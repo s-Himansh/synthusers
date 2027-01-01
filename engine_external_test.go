@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/checkers"
+	"github.com/s-Himansh/synthusers/checks"
 )
 
 // TestEngineRunOnce exercises the full in-process pipeline against a small
@@ -36,9 +36,9 @@ func TestEngineRunOnce(t *testing.T) {
 	defer srv.Close()
 
 	eng := synthusers.New(synthusers.Config{DisableDelays: true, RateLimit: 100, Timeout: 5 * time.Second}, synthusers.NewMemoryStore())
-	eng.Use(checkers.HTTP(checkers.HTTPOptions{SlowThreshold: 10 * time.Second}))
-	eng.Use(checkers.Assets(checkers.AssetsOptions{}))
-	eng.Use(checkers.Content())
+	eng.Use(checks.HTTP(checks.HTTPOptions{SlowThreshold: 10 * time.Second}))
+	eng.Use(checks.Assets(checks.AssetsOptions{}))
+	eng.Use(checks.Content())
 	eng.SetRunner("explorer", inlineRunner{pages: []string{srv.URL + "/"}})
 
 	tgt := synthusers.Target{ID: "shop", StartURL: srv.URL + "/", Mode: synthusers.ModeExplorer, Enabled: true}

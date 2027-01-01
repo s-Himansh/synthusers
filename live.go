@@ -53,7 +53,7 @@ const (
 )
 
 // LiveBus fans live events out to other instances (e.g. the Postgres
-// NOTIFY bridge in the storepg package), so a dashboard attached to any
+// NOTIFY bridge in the store/postgres package), so a dashboard attached to any
 // shard of a sharded fleet sees the whole fleet's live runs. Publish is
 // called after the local hub has fanned the event out; implementations
 // must not block the run path.
@@ -118,7 +118,7 @@ func (h *liveHub) deliver(ev LiveEvent, publish bool) {
 }
 
 // UseLiveBus wires a cross-instance fan-out for live events (Postgres
-// NOTIFY bridge; see storepg.Store.StartLiveBridge). Call before Start.
+// NOTIFY bridge; see postgres.Store.StartLiveBridge). Call before Start.
 func (e *Engine) UseLiveBus(bus LiveBus) *Engine {
 	e.live.mu.Lock()
 	e.live.bus = bus

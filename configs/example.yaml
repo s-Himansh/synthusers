@@ -1,7 +1,7 @@
 # synthusersd configuration reference.
 #
 # Quick start against the bundled demo site:
-#   go run ./examples/brokensite -http :6060 -https :6161 &
+#   go run ./cmd/brokensite -http :6060 -https :6161 &
 #   SYNTHUSERS_DSN="" go run ./cmd/synthusersd -config configs/example.yaml
 # then open http://localhost:8080
 
@@ -40,6 +40,14 @@ js:
   # remote_url: http://127.0.0.1:9222   # or a running headless-shell
   timeout: 45s
   sample_default: 3            # pages per run JS-checked when target has no js.sample (-1 there = none)
+
+# Replay journeys in Chrome instead of over plain HTTP. Needed for sites that
+# build pages or handle forms with JavaScript (React, Vue, ...).
+# browser_journey:
+#   enabled: true
+#   remote_url: ""          # e.g. http://chrome:9222; empty = Chrome on PATH
+#   timeout: 45s            # limit for one step, page load included
+#   wait: 10s               # how long a step waits for its element or expected text
 
 # Alerts when a visit finds issues or finds them fixed. The URLs are secrets:
 # prefer the env vars SYNTHUSERS_SLACK_URL and SYNTHUSERS_DISCORD_URL.
