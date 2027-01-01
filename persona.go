@@ -159,15 +159,6 @@ func (p *personaPool) jar(persona, targetID string) http.CookieJar {
 	return j
 }
 
-// think returns the persona's human idle time for one page.
-func (p *personaPool) think(pr Persona) time.Duration {
-	span := pr.ThinkMax - pr.ThinkMin
-	if span <= 0 {
-		return pr.ThinkMin.Std()
-	}
-	return pr.ThinkMin.Std() + time.Duration(rand.Int63n(int64(span.Std())))
-}
-
 // list returns all registered personas.
 func (p *personaPool) list() []Persona {
 	out := make([]Persona, 0, len(p.names))

@@ -11,15 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/html"
-
 	"github.com/s-Himansh/synthusers"
 )
 
 // fakeFetch is a real fetcher over a plain HTTP client for tests.
-type fakeFetch struct {
-	base string
-}
+type fakeFetch struct{}
 
 func (f *fakeFetch) Fetch(ctx context.Context, raw string) (*synthusers.FetchedPage, error) {
 	req, _ := http.NewRequestWithContext(ctx, "GET", raw, nil)
@@ -296,14 +292,6 @@ func TestCSSURLs(t *testing.T) {
 }
 
 // ---- small helpers used by the tests above ----
-
-func parseDoc(body string) *html.Node {
-	doc, err := html.Parse(strings.NewReader(body))
-	if err != nil {
-		panic(err)
-	}
-	return doc
-}
 
 func errConnectionRefused() error {
 	_, err := net.DialTimeout("tcp", "127.0.0.1:1", 50*time.Millisecond)

@@ -29,7 +29,7 @@ const pgNotifyMax = 7500
 // liveEnvelope wraps an event crossing Postgres, carrying the sender's
 // identity so instances can ignore their own broadcasts.
 type liveEnvelope struct {
-	From  string              `json:"from"`
+	From  string               `json:"from"`
 	Event synthusers.LiveEvent `json:"event"`
 }
 
