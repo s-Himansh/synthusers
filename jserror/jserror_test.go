@@ -9,14 +9,14 @@ import (
 	"github.com/s-Himansh/synthusers"
 )
 
-// TestHealthyDetection only asserts the graceful-degradation contract: with
-// no browser available Healthy() must be false and CheckURL must fail
-// without panicking. On machines with Chrome installed the full-path test
-// below runs.
+// TestNoBrowserGraceful asserts the graceful-degradation contract: with no
+// browser available Healthy() must be false and CheckURL must fail without
+// panicking.
 func TestNoBrowserGraceful(t *testing.T) {
+	t.Setenv("PATH", "") // hide any installed Chrome
 	c := New(Options{ExecPath: "/nonexistent/chrome-binary-xyz"})
 	if c.Healthy() {
-		t.Skip("a browser was found; full-path test covers real behavior")
+		t.Fatal("Healthy() without a browser must be false")
 	}
 	_, err := c.CheckURL(context.Background(), &synthusers.Target{ID: "t"}, "http://127.0.0.1:1/", synthusers.Persona{})
 	if err == nil {

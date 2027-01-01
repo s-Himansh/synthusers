@@ -1,0 +1,11 @@
+# Overrides for deploy/smoke.sh: free local port, and no alerts to real channels.
+services:
+  synthusersd:
+    environment:
+      SYNTHUSERS_SLACK_URL: ""
+      SYNTHUSERS_DISCORD_URL: ""
+    ports: !override
+      - "127.0.0.1::8080"
+
+  brokensite:
+    ports: !reset []

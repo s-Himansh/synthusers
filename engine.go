@@ -822,11 +822,6 @@ func (rf *runFetcher) Fetch(ctx context.Context, rawURL string) (*FetchedPage, e
 	return rf.do(ctx, LiveProbe, rawURL, probeBytes)
 }
 
-// fetch executes one GET with timing, redirect tracking and body limits.
-func (e *Engine) fetch(ctx context.Context, client *http.Client, t *Target, persona Persona, rawURL string, maxBytes int64) (*FetchedPage, error) {
-	return e.doFetch(ctx, client, t, persona, http.MethodGet, rawURL, nil, "", maxBytes)
-}
-
 type urlFilterKey struct{}
 
 // ErrURLFiltered distinguishes a deliberately skipped URL from an outage.

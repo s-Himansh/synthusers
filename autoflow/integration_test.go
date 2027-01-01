@@ -147,13 +147,13 @@ func TestAutoFlowExclusions(t *testing.T) {
             <form action="/also-login" method="post"><input name="username"><button formaction="/delete"></button></form>
             <form action="/login" method="post"><input name="username"></form>`, external.URL, external.URL)
 	})
-	mux.HandleFunc("/jump", http.RedirectHandler("/logout", 302).ServeHTTP)
+	mux.HandleFunc("/jump", http.RedirectHandler("/logout", http.StatusFound).ServeHTTP)
 	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
 		allowed.Add(1)
 		if r.PostFormValue("username") == "private-user" {
 			t.Error("untrusted site received configured credentials")
 		}
-		http.Redirect(w, r, external.URL, 307)
+		http.Redirect(w, r, external.URL, http.StatusTemporaryRedirect)
 	})
 	mux.HandleFunc("/", deny)
 	srv := httptest.NewServer(mux)
