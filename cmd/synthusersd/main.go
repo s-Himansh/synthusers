@@ -29,15 +29,15 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/alerts"
-	"github.com/s-Himansh/synthusers/autoflow"
-	"github.com/s-Himansh/synthusers/browserjourney"
-	"github.com/s-Himansh/synthusers/checkers"
-	"github.com/s-Himansh/synthusers/explorer"
-	"github.com/s-Himansh/synthusers/httpui"
-	"github.com/s-Himansh/synthusers/journey"
-	"github.com/s-Himansh/synthusers/jserror"
-	"github.com/s-Himansh/synthusers/storepg"
+	"github.com/s-Himansh/synthusers/checks"
+	"github.com/s-Himansh/synthusers/checks/jserror"
+	"github.com/s-Himansh/synthusers/internal/alerts"
+	"github.com/s-Himansh/synthusers/internal/dashboard"
+	"github.com/s-Himansh/synthusers/runners/autoflow"
+	"github.com/s-Himansh/synthusers/runners/browserjourney"
+	"github.com/s-Himansh/synthusers/runners/explorer"
+	"github.com/s-Himansh/synthusers/runners/journey"
+	"github.com/s-Himansh/synthusers/store/postgres"
 )
 
 // Config is the YAML schema of the daemon.
@@ -193,7 +193,7 @@ func run(configPath string, urls []string) error {
 		if dsn == "" {
 			return errors.New("store.backend=postgres but no dsn (store.dsn or SYNTHUSERS_DSN)")
 		}
-		pg, err := storepg.New(ctx, dsn)
+		pg, err := postgres.New(ctx, dsn)
 		if err != nil {
 			return err
 		}
@@ -224,7 +224,7 @@ func run(configPath string, urls []string) error {
 
 	// Cross-instance live events (postgres only): every shard's runs stream
 	// to every dashboard via LISTEN/NOTIFY. In-memory stores stay local.
-	if pg, ok := store.(*storepg.Store); ok {
+	if pg, ok := store.(*postgres.Store); ok {
 		stopLive, err := pg.StartLiveBridge(ctx, eng, logger)
 		if err != nil {
 			logger.Warn("live bridge disabled (dashboards see local runs only)", "err", err)
@@ -235,15 +235,15 @@ func run(configPath string, urls []string) error {
 	}
 
 	// Checkers.
-	eng.Use(checkers.HTTP(checkers.HTTPOptions{
+	eng.Use(checks.HTTP(checks.HTTPOptions{
 		SlowThreshold: time.Duration(cfg.Checks.SlowMS) * time.Millisecond,
 		SSLWarnDays:   cfg.Checks.SSLWarnDays,
 	}))
-	eng.Use(checkers.Assets(checkers.AssetsOptions{
+	eng.Use(checks.Assets(checks.AssetsOptions{
 		MaxAssets: cfg.Checks.MaxAssets,
 		MaxLinks:  cfg.Checks.MaxLinks,
 	}))
-	eng.Use(checkers.Content())
+	eng.Use(checks.Content())
 
 	// Runners.
 	eng.SetRunner("explorer", explorer.New(explorer.Options{
@@ -327,7 +327,7 @@ func run(configPath string, urls []string) error {
 	}
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpui.Handler(eng),
+		Handler:           dashboard.Handler(eng),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

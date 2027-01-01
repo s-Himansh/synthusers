@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/checkers"
+	"github.com/s-Himansh/synthusers/checks"
 )
 
 // Options control automatic flow discovery and execution.
@@ -163,7 +163,7 @@ func (r *Runner) discover(ctx context.Context, req *synthusers.RunRequest, base 
 		if item.depth >= maxDepth || len(forms) == r.opts.MaxFlows {
 			continue
 		}
-		for _, link := range checkers.ExtractLinks(page.Body, final) {
+		for _, link := range checks.ExtractLinks(page.Body, final) {
 			u, err := url.Parse(link)
 			if err != nil || !allowed(u) {
 				continue

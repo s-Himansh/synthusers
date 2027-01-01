@@ -9,16 +9,16 @@ import (
 	"testing"
 
 	"github.com/s-Himansh/synthusers"
-	"github.com/s-Himansh/synthusers/browserjourney"
-	"github.com/s-Himansh/synthusers/checkers"
-	"github.com/s-Himansh/synthusers/journey"
+	"github.com/s-Himansh/synthusers/checks"
+	"github.com/s-Himansh/synthusers/runners/browserjourney"
+	"github.com/s-Himansh/synthusers/runners/journey"
 )
 
 func testEngine(t *testing.T, start string, opts Options, manual ...synthusers.Journey) *synthusers.Engine {
 	t.Helper()
 	e := synthusers.New(synthusers.Config{DisableDelays: true, RateLimit: 10000}, synthusers.NewMemoryStore())
 	e.SetRunner("journey", New(opts, journey.New()))
-	e.Use(checkers.Assets(checkers.AssetsOptions{}))
+	e.Use(checks.Assets(checks.AssetsOptions{}))
 	if err := e.AddTarget(synthusers.Target{ID: "shop", Enabled: true, StartURL: start, Mode: synthusers.ModeJourney, Journeys: manual}); err != nil {
 		t.Fatal(err)
 	}

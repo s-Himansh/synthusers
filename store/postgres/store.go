@@ -1,8 +1,8 @@
-// Package storepg implements the synthusers.Store interface on PostgreSQL
+// Package postgres implements the synthusers.Store interface on PostgreSQL
 // (pgx). It is the store to use for durable, multi-instance deployments:
 // every shard of the fleet reads targets and writes issues into the same
 // database, so the dashboard shows one combined picture.
-package storepg
+package postgres
 
 import (
 	"context"
