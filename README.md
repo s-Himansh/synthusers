@@ -316,7 +316,9 @@ warned about the moment the daemon starts, not at the first run.
 
 ```bash
 make test   # unit + integration + full-stack E2E + real-Postgres store test
-make vet
+make lint   # formatting, go mod tidy, vet, staticcheck, workflow files
+make vuln   # known vulnerabilities
+make smoke  # Docker stack: build, start, check the demo login in Chrome, remove
 make run-demo   # demo site + daemon
 make run        # daemon on configs/local.yaml
 ```
@@ -324,6 +326,9 @@ make run        # daemon on configs/local.yaml
 The test suite boots a real PostgreSQL 17 (embedded binaries, no Docker
 needed) and runs the whole engine against the broken demo site, asserting
 every issue family is detected, deduplicated, and auto-resolved after a fix.
+
+CI runs `lint`, `test` and `docker` on every pull request. A skipped test fails
+CI, so Chrome and Postgres are always covered there.
 
 ### Notes
 
