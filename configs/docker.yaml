@@ -37,6 +37,7 @@ browser_journey:
   enabled: true
   remote_url: http://chrome:9222
   timeout: 45s
+  wait: 10s
 
 targets:
   # Demo target: deliberately broken site, self-signed certificate.

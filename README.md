@@ -177,6 +177,12 @@ regex / headers / max_ms), `think` (human pause). Selectors support
 `tag`, `#id`, `.class`, `[attr]`, `[attr=v]`, `[attr*=v]` and descendant
 combinators — enough for real forms without a full CSS engine.
 
+Journeys run over plain HTTP by default, so page scripts don't run. Set
+`browser_journey.enabled: true` to replay them in Chrome, which JavaScript
+sites need. There, each step waits up to `browser_journey.wait` (10s) for its
+element or expected text to appear, `max_ms` limits that wait, and
+every visitor starts each visit with no cookies.
+
 ## AutoFlow
 
 AutoFlow discovers forms in server-rendered HTML and can replay them through

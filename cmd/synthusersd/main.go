@@ -86,7 +86,8 @@ type Config struct {
 		Enabled   bool                `yaml:"enabled"`
 		RemoteURL string              `yaml:"remote_url"` // e.g. http://chrome:9222 (headless-shell sidecar)
 		ExecPath  string              `yaml:"exec_path"`  // local chrome binary; empty = search PATH
-		Timeout   synthusers.Duration `yaml:"timeout"`
+		Timeout   synthusers.Duration `yaml:"timeout"`    // one step, page load included (45s)
+		Wait      synthusers.Duration `yaml:"wait"`       // for an element or expectation to appear (10s)
 	} `yaml:"browser_journey"`
 
 	AutoFlow autoflow.Options `yaml:"autoflow"`
@@ -256,6 +257,7 @@ func run(configPath string, urls []string) error {
 			RemoteURL: cfg.BrowserJourney.RemoteURL,
 			ExecPath:  cfg.BrowserJourney.ExecPath,
 			Timeout:   cfg.BrowserJourney.Timeout.Std(),
+			Wait:      cfg.BrowserJourney.Wait.Std(),
 		})
 		journeyRunner = bjRunner
 		logger.Info("journey runner: real browser (browser_journey.enabled)")
