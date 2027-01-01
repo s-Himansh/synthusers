@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/s-Himansh/synthusers"
 )
@@ -100,7 +101,7 @@ func loginSite(t *testing.T) *httptest.Server {
 
 func newRunner(t *testing.T) *Runner {
 	t.Helper()
-	r := New(Options{})
+	r := New(Options{Wait: 2 * time.Second}) // failing steps wait this long
 	if !r.Healthy() {
 		t.Skip("no Chrome/Chromium available for browserjourney tests")
 	}
@@ -214,8 +215,6 @@ func TestBrowserJourneyMissingSelectorFails(t *testing.T) {
 		t.Fatalf("want element-not-found failure, got %+v", iss)
 	}
 }
-
-
 
 func TestCSSSelectorQuotesBareAttrValues(t *testing.T) {
 	for in, want := range map[string]string{

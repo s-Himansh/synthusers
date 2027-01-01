@@ -27,14 +27,12 @@ import (
 	"net/url"
 	"os/exec"
 	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/security"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
 
@@ -48,8 +46,11 @@ type Options struct {
 	RemoteURL string
 	// ExecPath overrides local browser discovery.
 	ExecPath string
-	// Timeout bounds one browser step. Default 45s.
+	// Timeout bounds one browser step, page load included. Default 45s.
 	Timeout time.Duration
+	// Wait is how long a step waits for its element to appear or its
+	// expectation to hold. Default 10s, at most Timeout.
+	Wait time.Duration
 	// Logger receives warnings when the browser is unusable.
 	Logger *slog.Logger
 }
@@ -58,6 +59,10 @@ func (o Options) withDefaults() Options {
 	if o.Timeout <= 0 {
 		o.Timeout = 45 * time.Second
 	}
+	if o.Wait <= 0 {
+		o.Wait = 10 * time.Second
+	}
+	o.Wait = min(o.Wait, o.Timeout)
 	return o
 }
 
@@ -93,23 +98,18 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 	var findings []synthusers.Finding
 	summary := synthusers.RunSummary{Persona: req.Persona.Name}
 
-	tab, tabCancel := chromedp.NewContext(r.baseCtx)
-	defer tabCancel()
-	if req.Target.InsecureSkipVerify {
-		// Per-tab, so other targets sharing this browser keep TLS verification.
-		if err := chromedp.Do(tab, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-			_, err := cdp.Call(ctx, t, security.SetIgnoreCertificateErrors, security.SetIgnoreCertificateErrorsParams{Ignore: true})
-			return err
-		})); err != nil {
-			return nil, summary, fmt.Errorf("open browser tab: %w", err)
-		}
+	// Journeys of one visit share a session, like a person's browser window.
+	s, closeSession, err := r.openSession(ctx, req.Target.InsecureSkipVerify)
+	if err != nil {
+		return nil, summary, err
 	}
+	defer closeSession()
 
 	for _, j := range req.Target.Journeys {
 		if ctx.Err() != nil {
 			break
 		}
-		f, visited, err := r.runOne(ctx, req, j, tab)
+		f, visited, err := r.runOne(ctx, req, j, s)
 		findings = append(findings, f...)
 		summary.Visited = append(summary.Visited, visited...)
 		if err != nil {
@@ -217,7 +217,7 @@ func (r *Runner) execPath() string {
 
 // runOne replays a single journey in one tab, visiting pages and interacting
 // with the live DOM exactly like a real user.
-func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synthusers.Journey, tab context.Context) ([]synthusers.Finding, []string, error) {
+func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synthusers.Journey, s *session) ([]synthusers.Finding, []string, error) {
 	t := req.Target
 	scope := "browserjourney:" + j.Name
 	if j.AllowURL != nil {
@@ -234,6 +234,9 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 	current := t.StartURL
 
 	fail := func(step int, why string) ([]synthusers.Finding, []string, error) {
+		if ctx.Err() != nil { // the visit was stopped; the site did nothing wrong
+			return pageFindings, visited, ctx.Err()
+		}
 		return append(pageFindings, synthusers.Finding{
 			Type:     synthusers.TypeJourneyFail,
 			Severity: synthusers.SevCritical,
@@ -250,7 +253,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 		}
 		switch {
 		case step.Goto != "":
-			next, err := r.navigate(tab, current, step.Goto, base)
+			next, err := s.goTo(resolveURL(base, current, step.Goto))
 			if err != nil {
 				return fail(i, "goto "+step.Goto+": "+err.Error())
 			}
@@ -262,46 +265,32 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			}
 			current = next
 			visited = append(visited, current)
-			pageFindings = append(pageFindings, r.checkPage(ctx, req, t, current)...)
+			pageFindings = append(pageFindings, s.checkPage(ctx, req, current)...)
 
 		case step.Fill != nil:
-			if err := r.fill(tab, step.Fill.Selector, step.Fill.Value); err != nil {
+			if err := s.fill(step.Fill.Selector, step.Fill.Value); err != nil {
 				return fail(i, "fill "+step.Fill.Selector+": "+err.Error())
 			}
 
 		case step.Submit != "":
-			if err := r.submit(tab, step.Submit, j.AllowURL); err != nil {
+			if err := s.submit(step.Submit, j.AllowURL); err != nil {
 				return fail(i, "submit "+step.Submit+": "+err.Error())
 			}
-			if cur, e := currentURL(tab); e == nil {
-				current = cur
-			}
+			current = s.location(current)
 			visited = append(visited, current)
-			pageFindings = append(pageFindings, r.checkPage(ctx, req, t, current)...)
+			pageFindings = append(pageFindings, s.checkPage(ctx, req, current)...)
 
 		case step.Click != "":
-			if err := r.click(tab, step.Click); err != nil {
+			if err := s.click(step.Click); err != nil {
 				return fail(i, "click "+step.Click+": "+err.Error())
 			}
-			if cur, e := currentURL(tab); e == nil {
-				current = cur
-			}
+			current = s.location(current)
 			visited = append(visited, current)
-			pageFindings = append(pageFindings, r.checkPage(ctx, req, t, current)...)
+			pageFindings = append(pageFindings, s.checkPage(ctx, req, current)...)
 
 		case step.Expect != nil:
-			start := time.Now()
-			body, err := chromedp.Run(tab, chromedp.Text("body"))
-			if err != nil {
-				return fail(i, "expect: cannot read page body: "+err.Error())
-			}
-			if why := checkExpectationBody(body, step.Expect); why != "" {
-				return fail(i, "expectation unmet: "+why)
-			}
-			if step.Expect.MaxMS > 0 {
-				if d := time.Since(start); d.Milliseconds() > int64(step.Expect.MaxMS) {
-					return fail(i, fmt.Sprintf("expect took %dms, max %dms", d.Milliseconds(), step.Expect.MaxMS))
-				}
+			if err := s.expect(step.Expect); err != nil {
+				return fail(i, "expectation unmet: "+err.Error())
 			}
 
 		default: // bare think pause
@@ -320,23 +309,6 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 	}), visited, nil
 }
 
-// navigate opens abs in the tab and returns the final URL after redirects.
-func (r *Runner) navigate(tab context.Context, current, raw string, base *url.URL) (string, error) {
-	abs := resolveURL(base, current, raw)
-	if err := chromedp.Do(tab,
-		chromedp.Navigate(abs),
-		chromedp.WaitReady("html"),
-		chromedp.Sleep(300*time.Millisecond), // let hydration / JS settle
-	); err != nil {
-		return "", err
-	}
-	final, err := chromedp.Run(tab, chromedp.Location())
-	if err != nil {
-		return "", err
-	}
-	return final, nil
-}
-
 var bareAttrValue = regexp.MustCompile(`\[\s*([\w-]+)\s*([~|^$*]?=)\s*([^\]"'\s]+)\s*\]`)
 
 // cssSelector quotes bare attribute values so the journey package's lenient
@@ -345,95 +317,66 @@ func cssSelector(s string) string {
 	return bareAttrValue.ReplaceAllString(s, `[$1$2"$3"]`)
 }
 
-// fill sets a real input's value and fires input/change events so React,
-// Vue, Angular and vanilla JS change handlers all fire.
-func (r *Runner) fill(tab context.Context, selector, value string) error {
-	selector = cssSelector(selector)
-	js := fmt.Sprintf(`(function(){
-		var el = document.querySelector(%s);
-		if (!el) throw new Error("element not found: " + %s);
-		el.value = %s;
-		el.dispatchEvent(new Event("input", { bubbles: true }));
-		el.dispatchEvent(new Event("change", { bubbles: true }));
-		return true;
-	})();`, strconv.Quote(selector), strconv.Quote(selector), strconv.Quote(value))
-	_, err := chromedp.Run(tab, chromedp.Evaluate[bool](js))
-	return err
-}
-
-// click waits for the element to be visible and enabled, then clicks it.
-func (r *Runner) click(tab context.Context, selector string) error {
-	selector = cssSelector(selector)
-	return chromedp.Do(tab,
-		chromedp.WaitVisible(selector),
-		chromedp.WaitEnabled(selector),
-		chromedp.Click(selector),
-		chromedp.Sleep(300*time.Millisecond), // let navigation / JS settle
-	)
-}
-
-// submit rechecks a generated form's live destination before clicking.
-// A script or submit control may have changed the action since discovery.
-func (r *Runner) submit(tab context.Context, selector string, allow func(*url.URL) bool) error {
-	selector = cssSelector(selector)
-	expected := ""
-	if allow != nil {
-		js := fmt.Sprintf(`document.querySelector(%s)?.action || ""`, strconv.Quote(selector))
-		action, err := chromedp.Run(tab, chromedp.Evaluate[string](js))
-		if err != nil {
-			return err
-		}
-		u, err := url.Parse(action)
-		if err != nil || !allow(u) {
-			return errors.New("form action outside the allowed site")
-		}
-		expected = action
+// checkPage runs the registered checkers over the rendered DOM, so broken
+// assets, HTTP errors, slow pages and content assertions are caught during
+// browser journeys too.
+func (s *session) checkPage(ctx context.Context, req *synthusers.RunRequest, pageURL string) []synthusers.Finding {
+	if req.CheckPage == nil {
+		return nil
 	}
-	js := fmt.Sprintf(`(function(){
-		var el = document.querySelector(%s);
-		if (!el) throw new Error("form not found: " + %s);
-		var expected = %s;
-		if (expected && (el.action !== expected || el.querySelector('[formaction],[formmethod]'))) {
-			throw new Error("form action changed");
-		}
-		var btn = el.querySelector('input[type=submit], button[type=submit], button:not([type])');
-		if (btn) { btn.click(); return "clicked"; }
-		if (expected) HTMLFormElement.prototype.requestSubmit.call(el);
-		else el.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-		return "submitted";
-	})();`, strconv.Quote(selector), strconv.Quote(selector), strconv.Quote(expected))
-	_, err := chromedp.Run(tab, chromedp.Evaluate[string](js))
-	return err
-}
-
-// currentURL returns the tab's current location URL.
-func currentURL(tab context.Context) (string, error) {
-	return chromedp.Run(tab, chromedp.Location())
-}
-
-// checkPage snapshots the current DOM as a FetchedPage and runs the
-// registered checkers over it, so broken assets, slow pages, content
-// assertions and HTTP checks still work during browser journeys.
-func (r *Runner) checkPage(ctx context.Context, req *synthusers.RunRequest, t *synthusers.Target, pageURL string) []synthusers.Finding {
-	html, err := chromedp.Run(ctx, chromedp.OuterHTML("html"))
+	html, err := s.html()
 	if err != nil {
 		return nil
 	}
-	page := &synthusers.FetchedPage{
+	doc, _ := s.nav.state()
+	findings := req.CheckPage(ctx, req.Target, &synthusers.FetchedPage{
 		URL:      pageURL,
 		FinalURL: pageURL,
-		Status:   200, // page loaded in the browser
+		Status:   doc.status,
+		Header:   doc.header,
+		Latency:  doc.latency,
 		Body:     []byte(html),
 		Persona:  req.Persona.Name,
-	}
-	return req.CheckPage(ctx, t, page, req.Fetch)
+	}, req.Fetch)
+	return slices.DeleteFunc(findings, needsLogin)
 }
 
-// checkExpectationBody asserts facts about the rendered page body. HTTP
-// status isn't visible to a browser tab, so a status expectation is
-// silently skipped (the page already loaded to get here).
-func checkExpectationBody(body string, e *synthusers.ExpectStep) string {
+var deniedStatus = regexp.MustCompile(`\bstatus=(401|403)\b`)
+
+// needsLogin spots links and assets refused only because checkers probe them
+// over HTTP, without the login this browser session holds.
+func needsLogin(f synthusers.Finding) bool {
+	return !f.Pass && (f.Type == synthusers.TypeBrokenLink || f.Type == synthusers.TypeBrokenAsset) &&
+		deniedStatus.MatchString(f.Detail)
+}
+
+// expect waits until the page meets every condition. MaxMS bounds how long
+// that may take.
+func (s *session) expect(e *synthusers.ExpectStep) error {
+	start := time.Now()
+	err := s.step(func(ctx context.Context) error {
+		return s.poll(ctx, func(ctx context.Context) (string, error) {
+			body, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.body ? document.body.innerText : ""`))
+			if err != nil {
+				return "", err
+			}
+			doc, _ := s.nav.state()
+			return checkExpectation(body, doc, e), nil
+		})
+	})
+	if d := time.Since(start); err == nil && e.MaxMS > 0 && d.Milliseconds() > int64(e.MaxMS) {
+		return fmt.Errorf("took %dms, max %dms", d.Milliseconds(), e.MaxMS)
+	}
+	return err
+}
+
+// checkExpectation compares the visible text and the page's HTTP response
+// with the step, returning "" when everything holds.
+func checkExpectation(body string, doc document, e *synthusers.ExpectStep) string {
 	var unmet []string
+	if e.Status != 0 && doc.status != e.Status {
+		unmet = append(unmet, fmt.Sprintf("status is %d, want %d", doc.status, e.Status))
+	}
 	if e.Contains != "" && !strings.Contains(body, e.Contains) {
 		unmet = append(unmet, fmt.Sprintf("body does not contain %q", e.Contains))
 	}
@@ -446,6 +389,11 @@ func checkExpectationBody(body string, e *synthusers.ExpectStep) string {
 			unmet = append(unmet, "invalid regex "+e.Regex)
 		} else if !re.MatchString(body) {
 			unmet = append(unmet, "body does not match "+e.Regex)
+		}
+	}
+	for name, want := range e.Headers {
+		if got := doc.header.Get(name); !strings.Contains(got, want) {
+			unmet = append(unmet, fmt.Sprintf("header %s=%q lacks %q", name, got, want))
 		}
 	}
 	return strings.Join(unmet, "; ")
