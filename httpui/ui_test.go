@@ -115,7 +115,7 @@ func TestDashboardEndpoints(t *testing.T) {
 	}
 
 	// Issues filter.
-	resp, body = get(t, h, "/api/issues?status=open&severity=warning")
+	_, body = get(t, h, "/api/issues?status=open&severity=warning")
 	var issues []synthusers.Issue
 	if err := json.Unmarshal(body, &issues); err != nil {
 		t.Fatal(err)

@@ -1,13 +1,13 @@
 module github.com/s-Himansh/synthusers
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/chromedp/cdproto v0.160.1
 	github.com/chromedp/chromedp v0.24.0
 	github.com/fergusstrange/embedded-postgres v1.34.0
 	github.com/jackc/pgx/v5 v5.13.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

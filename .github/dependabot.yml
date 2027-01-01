@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      go: { patterns: ["*"] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly }
+    groups:
+      images: { patterns: ["*"] }
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly }
+    ignore:
+      # A new major version cannot read the existing pgdata volume.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

@@ -9,10 +9,10 @@ import (
 // Live event kinds, in the order a run emits them.
 const (
 	LiveRunStart = "run_start"
-	LivePage     = "page"  // an HTML page the user navigated to
-	LiveProbe    = "probe" // an asset or link checked from a page
-	LiveForm     = "form"  // a form submission
-	LiveIssue    = "issue" // a newly opened issue
+	LivePage     = "page"     // an HTML page the user navigated to
+	LiveProbe    = "probe"    // an asset or link checked from a page
+	LiveForm     = "form"     // a form submission
+	LiveIssue    = "issue"    // a newly opened issue
 	LiveJourney  = "journey"  // a scripted journey's verdict (Browser: ran in a real browser)
 	LiveJSCheck  = "js_check" // a page loaded in a real browser for JS errors
 	LiveRunEnd   = "run_end"

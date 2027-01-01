@@ -215,8 +215,6 @@ func TestBrowserJourneyMissingSelectorFails(t *testing.T) {
 	}
 }
 
-
-
 func TestCSSSelectorQuotesBareAttrValues(t *testing.T) {
 	for in, want := range map[string]string{
 		"form[action=/login]":                       `form[action="/login"]`,

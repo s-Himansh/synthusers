@@ -22,8 +22,6 @@ import (
 
 // startBrokensite runs the demo site on two random free ports and returns
 // the https base URL and a cleanup func.
-func insecureCfg() *tls.Config { return &tls.Config{InsecureSkipVerify: true} }
-
 func startBrokensite(t *testing.T) (string, func()) {
 	t.Helper()
 	cert, err := brokensite.SelfSignedCert(10) // expires in 10 days -> ssl_expiry warning

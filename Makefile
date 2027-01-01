@@ -2,7 +2,12 @@ BIN := bin
 GO := go
 COMPOSE := docker compose -f deploy/docker-compose.yml
 
-.PHONY: build test vet run run-demo up down tidy
+# Pinned so CI and local runs agree.
+STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
+ACTIONLINT := github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+.PHONY: build test vet lint vuln smoke run run-demo up down tidy
 
 build:
 	mkdir -p $(BIN)
@@ -14,6 +19,20 @@ vet:
 
 test:
 	$(GO) test ./... -timeout 10m
+
+lint:
+	@out=$$(git ls-files '*.go' | xargs gofmt -l); test -z "$$out" || { echo "run gofmt -w on:"; echo "$$out"; exit 1; }
+	$(GO) mod tidy -diff
+	$(GO) vet ./...
+	$(GO) run $(STATICCHECK) ./...
+	$(GO) run $(ACTIONLINT)
+
+vuln:
+	$(GO) run $(GOVULNCHECK) ./...
+
+# Build the images and check the demo login journey passes in Chrome.
+smoke:
+	./deploy/smoke.sh
 
 tidy:
 	$(GO) mod tidy
