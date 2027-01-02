@@ -39,16 +39,19 @@ func (e *Engine) Start(ctx context.Context) {
 	e.started = true
 	e.mu.Unlock()
 
-	// seed lastRun with jittered future times so a fleet of targets does
-	// not all fire at startup (and restarts spread the load).
+	// seed lastRun so that first visits are spread over the default interval
+	// (or a target's own, when shorter): a fleet does not all fire at startup,
+	// and a rarely visited target does not wait its whole interval.
 	now := e.cfg.Now()
 	targets, _ := e.store.ListTargets(ctx)
 	for _, t := range targets {
 		if e.cfg.ShardCount > 1 && shardOf(t.ID, e.cfg.ShardCount) != e.cfg.ShardIndex {
 			continue
 		}
-		jitter := time.Duration(fnv32a(t.ID)%uint32(e.cfg.Interval.Seconds())) * time.Second
-		e.lastRun[t.ID] = now.Add(jitter - e.cfg.Interval)
+		interval := e.intervalOf(t)
+		spread := max(1, uint32(min(interval, e.cfg.Interval).Seconds()))
+		jitter := time.Duration(fnv32a(t.ID)%spread) * time.Second
+		e.lastRun[t.ID] = now.Add(jitter - interval)
 	}
 
 	for i := 0; i < e.cfg.Workers; i++ {
@@ -75,6 +78,14 @@ func (e *Engine) scheduleLoop(ctx context.Context) {
 	}
 }
 
+// intervalOf is how often a target is visited.
+func (e *Engine) intervalOf(t Target) time.Duration {
+	if d := t.Interval.Std(); d > 0 {
+		return d
+	}
+	return e.cfg.Interval
+}
+
 func (e *Engine) scheduleDue(ctx context.Context) {
 	targets, err := e.store.ListTargets(ctx)
 	if err != nil {
@@ -94,12 +105,8 @@ func (e *Engine) scheduleDue(ctx context.Context) {
 		if e.inFlight[t.ID] {
 			continue
 		}
-		interval := t.Interval.Std()
-		if interval <= 0 {
-			interval = e.cfg.Interval
-		}
 		last, ok := e.lastRun[t.ID]
-		if ok && now.Sub(last) < interval {
+		if ok && now.Sub(last) < e.intervalOf(t) {
 			continue
 		}
 		select {
