@@ -239,3 +239,65 @@ func TestLiveStream(t *testing.T) {
 		t.Fatalf("stream kinds = %v (scan err %v)", kinds, sc.Err())
 	}
 }
+
+func TestTargetsHideSecrets(t *testing.T) {
+	eng := testEngine(t)
+	if err := eng.AddTarget(synthusers.Target{
+		ID: "secret", StartURL: "https://secret.test/",
+		Headers: map[string]string{"Authorization": "Bearer s3cret"},
+		Journeys: []synthusers.Journey{{Name: "login", Steps: []synthusers.Step{
+			{Goto: "/login"},
+			{Fill: &synthusers.FillStep{Selector: "[name=password]", Value: "s3cret"}},
+		}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, body := get(t, Handler(eng), "/api/targets")
+	if strings.Contains(string(body), "s3cret") {
+		t.Errorf("response contains a secret:\n%s", body)
+	}
+	for _, want := range []string{"Authorization", "[name=password]", "/login"} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("response lost %q", want)
+		}
+	}
+
+	// The saved target must keep its values, or visits would stop logging in.
+	targets, err := eng.Targets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tg := range targets {
+		if tg.ID == "secret" && (tg.Headers["Authorization"] != "Bearer s3cret" || tg.Journeys[0].Steps[1].Fill.Value != "s3cret") {
+			t.Errorf("reading the API changed the saved target: %+v", tg)
+		}
+	}
+}
+
+func TestOtherWebsitesCannotChangeAnything(t *testing.T) {
+	h := Handler(testEngine(t))
+	for _, c := range []struct {
+		name    string
+		headers map[string]string
+		want    int
+	}{
+		{"another website", map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.test"}, http.StatusForbidden},
+		{"another website, plain http", map[string]string{"Origin": "http://evil.test"}, http.StatusForbidden},
+		{"the dashboard", map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://dash.test"}, http.StatusOK},
+		{"the dashboard, plain http", map[string]string{"Origin": "http://dash.test"}, http.StatusOK},
+		{"a script", nil, http.StatusOK},
+	} {
+		req := httptest.NewRequest("POST", "http://dash.test/api/targets", strings.NewReader(`{"start_url":"https://new.test/"}`))
+		for k, v := range c.headers {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("%s: status %d, want %d", c.name, rec.Code, c.want)
+		}
+		if c.want == http.StatusForbidden && !strings.Contains(rec.Body.String(), `"error"`) {
+			t.Errorf("%s: no JSON error in %q", c.name, rec.Body)
+		}
+	}
+}
