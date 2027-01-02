@@ -10,8 +10,7 @@ import (
 	"github.com/s-Himansh/synthusers"
 )
 
-// The daemon ignores unknown keys, so a typo in a shipped config would
-// otherwise go unnoticed.
+// The daemon only warns about unknown keys; a shipped config must have none.
 func TestShippedConfigs(t *testing.T) {
 	for _, name := range []string{"example", "docker", "demo"} {
 		t.Run(name, func(t *testing.T) {

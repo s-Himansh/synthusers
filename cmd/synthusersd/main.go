@@ -12,6 +12,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -101,6 +102,25 @@ type Config struct {
 
 	Personas []synthusers.Persona `yaml:"personas"`
 	Targets  []synthusers.Target  `yaml:"targets"`
+
+	unknown []string // settings in the file that don't exist
+}
+
+// unknownSettings lists the keys in data that Config doesn't have, as
+// "line 28: sample_defualt". They are most likely typos.
+func unknownSettings(data []byte) []string {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	var typeErr *yaml.TypeError
+	if !errors.As(dec.Decode(&Config{}), &typeErr) {
+		return nil
+	}
+	var out []string
+	for _, e := range typeErr.Errors {
+		where, _, _ := strings.Cut(e, " not found in type ") // the rest dumps a Go type
+		out = append(out, strings.Replace(where, ": field ", ": ", 1))
+	}
+	return out
 }
 
 // loadConfig reads the YAML file and adds urls as targets. Without a path it
@@ -121,6 +141,7 @@ func loadConfig(path string, urls []string) (*Config, error) {
 		if err := yaml.Unmarshal(data, cfg); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
+		cfg.unknown = unknownSettings(data)
 	}
 	for name, dst := range map[string]*string{"SYNTHUSERS_SLACK_URL": &cfg.Alerts.SlackURL, "SYNTHUSERS_DISCORD_URL": &cfg.Alerts.DiscordURL} {
 		if v := os.Getenv(name); v != "" {
@@ -181,6 +202,9 @@ func run(configPath string, urls []string) error {
 		return err
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	for _, u := range cfg.unknown {
+		logger.Warn("unknown setting in the config is ignored; check its spelling", "setting", u)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
