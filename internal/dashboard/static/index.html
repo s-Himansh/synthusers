@@ -462,7 +462,7 @@ const VIEWS = {
 let current = "", mounted = null;
 function route() {
   const name = (location.hash.replace(/^#\/?/, "") || "overview").split("?")[0];
-  const v = VIEWS[name] ? name : "overview";
+  const v = Object.hasOwn(VIEWS, name) ? name : "overview";
   if (v === current) return;
   current = v;
   $("title").textContent = VIEWS[v].title;
