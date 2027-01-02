@@ -122,8 +122,10 @@ func (e *Engine) runVisit(ctx context.Context, t *Target, persona Persona, worke
 		}
 	}
 
-	// Load the always-checked pages plus a few visited ones in a real browser.
 	newIssues := e.pipeline(ctx, t, fetcher.runID, findings)
+	e.resolveDeletedPaths(ctx, t, findings)
+
+	// Load the always-checked pages plus a few visited ones in a real browser.
 	if sampleJS && e.jsRunner != nil && (t.JS.Sample > 0 || len(t.JS.Always) > 0) && e.jsRunner.Healthy() {
 		for _, u := range jsURLs(t, summary.Visited) {
 			jsFindings, err := e.jsRunner.CheckURL(ctx, t, u, persona)

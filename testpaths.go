@@ -118,6 +118,40 @@ func (e *Engine) DeleteJourney(ctx context.Context, targetID, name string) error
 	return err
 }
 
+// resolveDeletedPaths resolves the issues a visit just reported for journeys
+// that were deleted while it ran. DeleteJourney removes the path before it
+// resolves, so whichever side finishes last resolves the issue.
+func (e *Engine) resolveDeletedPaths(ctx context.Context, t *Target, findings []Finding) {
+	var failed []Finding
+	for _, f := range findings {
+		if f.Type == TypeJourneyFail && !f.Pass {
+			failed = append(failed, f)
+		}
+	}
+	if len(failed) == 0 {
+		return
+	}
+	own, saved, err := e.Journeys(ctx, t.ID)
+	if err != nil {
+		return // no test paths to check, or the site itself is gone
+	}
+	var gone []string
+	for _, f := range failed {
+		_, name, _ := strings.Cut(f.URLKey, ":")
+		named := func(j Journey) bool { return j.Name == name }
+		// AutoFlow's journeys are in neither list, so they must not count as deleted.
+		if slices.ContainsFunc(t.Journeys, named) && !slices.ContainsFunc(own, named) && !slices.ContainsFunc(saved, named) {
+			gone = append(gone, FingerprintOf(t.ID, f))
+		}
+	}
+	if len(gone) == 0 {
+		return
+	}
+	if _, err := e.store.ResolveIssues(ctx, gone); err != nil {
+		e.logger.Error("resolving issues of deleted test paths", "err", err)
+	}
+}
+
 // TryJourney runs a test path once without saving it. It sends real requests
 // and submits real forms, but records no run, issue, alert or live event.
 func (e *Engine) TryJourney(ctx context.Context, targetID string, j Journey) (TryResult, error) {
