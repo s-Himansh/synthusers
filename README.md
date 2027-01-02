@@ -72,6 +72,7 @@ cmd/synthusersd/       the daemon (YAML config, one binary)
 cmd/brokensite/        runs the demo site
 test/e2e/              full-stack tests against the demo site
 configs/               example.yaml (every key documented), docker.yaml,
+                       demo.yaml (demo shop in Chrome on a Mac),
                        local.yaml (yours, git-ignored)
 deploy/                Dockerfiles + docker-compose.yml (full stack)
 ```
