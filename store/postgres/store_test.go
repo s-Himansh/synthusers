@@ -12,8 +12,10 @@ import (
 )
 
 func TestStoreLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	const port = 55432
+	// Below the range systems use for temporary connections, which could hold it.
+	const port = 25432
 	pg := embeddedpostgres.NewDatabase(
 		embeddedpostgres.DefaultConfig().
 			Version(embeddedpostgres.V17).
@@ -144,8 +146,9 @@ func TestStoreLifecycle(t *testing.T) {
 }
 
 func TestGetTarget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	const port = 55433
+	const port = 25433
 	pg := embeddedpostgres.NewDatabase(
 		embeddedpostgres.DefaultConfig().
 			Version(embeddedpostgres.V17).
