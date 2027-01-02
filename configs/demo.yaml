@@ -1,0 +1,69 @@
+server:
+  addr: 127.0.0.1:8080
+
+store:
+  backend: memory
+
+engine:
+  interval: 1m
+  workers: 8
+  rate_limit: 10
+  timeout: 30s
+  run_timeout: 5m
+  disable_delays: true
+
+explorer:
+  max_pages: 10
+  max_depth: 2
+
+checks:
+  slow_ms: 3000
+  ssl_warn_days: 14
+  max_assets: 25
+  max_links: 20
+
+js: # look for JavaScript errors in Chrome
+  enabled: true
+  exec_path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  sample_default: 3 # pages per visit
+
+browser_journey: # run the journeys in Chrome
+  enabled: true
+  exec_path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+alerts:
+  slack_url: ""
+  discord_url: ""
+  min_severity: critical
+
+personas: []
+
+targets:
+  - id: demo-shop
+    name: Demo Shop
+    start_url: http://127.0.0.1:6060/
+    mode: both
+    interval: 1m
+    visitors: 1
+    max_pages: 10
+    max_depth: 2
+    assertions:
+      - contains: "Demo Shop"
+    journeys:
+      - name: login-logout
+        steps:
+          - goto: /login
+          - expect: { contains: "Sign in" }
+          - fill: { selector: "input[name=username]", value: "demo" }
+          - fill: { selector: "input[name=password]", value: "hunter2" }
+          - submit: "form[action=/login]"
+          - expect: { contains: "Welcome back" }
+          - click: "a[href=/logout]"
+          - expect: { contains: "Demo Shop" }
+      - name: wrong-password-is-caught
+        steps:
+          - goto: /login
+          - fill: { selector: "input[name=username]", value: "demo" }
+          - fill: { selector: "input[name=password]", value: "letmein" }
+          - submit: "form[action=/login]"
+          - expect: { contains: "Welcome back" }
