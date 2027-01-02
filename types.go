@@ -152,6 +152,8 @@ type FillStep struct {
 	// placeholder. Case, extra spaces and a trailing ":" or "*" don't matter.
 	Label string `json:"label,omitempty" yaml:"label"`
 	Value string `json:"value" yaml:"value"`
+	// Secret values are never returned by the API. Only used by test paths.
+	Secret bool `json:"secret,omitempty" yaml:"-"`
 }
 
 // ExpectStep asserts facts about the response produced by the previous step.

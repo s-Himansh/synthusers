@@ -116,6 +116,8 @@ func Handler(e *synthusers.Engine) http.Handler {
 		writeJSON(w, map[string]string{"triggered": r.PathValue("id")}, nil)
 	})
 
+	testPathRoutes(mux, e)
+
 	mux.HandleFunc("GET /api/issues", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		filter := synthusers.IssueFilter{
@@ -232,16 +234,8 @@ func withoutSecrets(t synthusers.Target) synthusers.Target {
 		t.Headers[name] = ""
 	}
 	t.Journeys = slices.Clone(t.Journeys)
-	for i := range t.Journeys {
-		steps := slices.Clone(t.Journeys[i].Steps)
-		for k, s := range steps {
-			if s.Fill != nil {
-				fill := *s.Fill
-				fill.Value = ""
-				steps[k].Fill = &fill
-			}
-		}
-		t.Journeys[i].Steps = steps
+	for i, j := range t.Journeys {
+		t.Journeys[i] = hideValues(j, false)
 	}
 	return t
 }

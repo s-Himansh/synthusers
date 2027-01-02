@@ -31,6 +31,7 @@ func (e *Engine) CheckPage(ctx context.Context, target *Target, page *FetchedPag
 // personas) to the site at once and returns one Run per visitor.
 func (e *Engine) runTarget(ctx context.Context, t *Target, workerName string, force bool) []Run {
 	defer e.watchIssues(ctx, t)()
+	t = e.withTestPaths(ctx, t)
 	if t.JS.Sample == 0 && e.cfg.JSSampleDefault > 0 {
 		withDefault := *t
 		withDefault.JS.Sample = e.cfg.JSSampleDefault

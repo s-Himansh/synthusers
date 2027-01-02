@@ -112,6 +112,42 @@ func (s *Store) GetTarget(ctx context.Context, id string) (*synthusers.Target, e
 	return &t, nil
 }
 
+// ---- test paths ----------------------------------------------------------
+
+var _ synthusers.JourneyStore = (*Store)(nil)
+
+func (s *Store) ListJourneys(ctx context.Context, targetID string) ([]synthusers.Journey, error) {
+	rows, err := s.pool.Query(ctx, `SELECT spec FROM journeys WHERE target_id = $1 ORDER BY created_at, name`, targetID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (synthusers.Journey, error) {
+		var j synthusers.Journey
+		var spec []byte
+		err := row.Scan(&spec)
+		if err == nil {
+			err = json.Unmarshal(spec, &j)
+		}
+		return j, err
+	})
+}
+
+func (s *Store) SaveJourney(ctx context.Context, targetID string, j synthusers.Journey) error {
+	spec, err := json.Marshal(j)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx,
+		`INSERT INTO journeys (target_id, name, spec) VALUES ($1, $2, $3)
+		 ON CONFLICT (target_id, name) DO UPDATE SET spec = EXCLUDED.spec`, targetID, j.Name, spec)
+	return err
+}
+
+func (s *Store) DeleteJourney(ctx context.Context, targetID, name string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM journeys WHERE target_id = $1 AND name = $2`, targetID, name)
+	return err
+}
+
 // ---- runs ----------------------------------------------------------------
 
 func (s *Store) SaveRun(ctx context.Context, r *synthusers.Run) error {

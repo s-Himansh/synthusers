@@ -87,8 +87,11 @@ type Engine struct {
 	mu       sync.Mutex
 	lastRun  map[string]time.Time
 	inFlight map[string]bool
+	trying   map[string]bool // targets with a test path being tried
 	jobs     chan job
 	started  bool
+
+	pathsMu sync.Mutex // serializes changes to test paths and target addresses
 
 	live    liveHub    // in-memory fan-out of what runs are doing right now
 	browser browserLog // recent real-browser results, for the dashboard
@@ -121,6 +124,7 @@ func New(cfg Config, store Store) *Engine {
 		baseRT:   tr,
 		lastRun:  map[string]time.Time{},
 		inFlight: map[string]bool{},
+		trying:   map[string]bool{},
 		jobs:     make(chan job, 512),
 	}
 }
@@ -185,6 +189,11 @@ func (e *Engine) AddTarget(t Target) error {
 		e.logger.Warn("target references unknown persona",
 			"target", t.ID, "persona", name,
 			"hint", "names come from the persona registry (built-ins: chrome-windows, chrome-linux, firefox-windows, safari-mac, edge-windows, iphone-safari) plus config personas")
+	}
+	e.pathsMu.Lock()
+	defer e.pathsMu.Unlock()
+	if err := e.forgetSecrets(context.Background(), t); err != nil {
+		return err
 	}
 	return e.store.UpsertTarget(context.Background(), t)
 }

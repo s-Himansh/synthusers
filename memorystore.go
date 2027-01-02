@@ -2,6 +2,7 @@ package synthusers
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -13,7 +14,8 @@ type MemoryStore struct {
 	mu      sync.RWMutex
 	targets map[string]Target
 	runs    []Run
-	issues  map[string]*Issue // by fingerprint
+	issues  map[string]*Issue    // by fingerprint
+	paths   map[string][]Journey // test paths by target
 	seq     int64
 }
 
@@ -22,6 +24,7 @@ func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
 		targets: make(map[string]Target),
 		issues:  make(map[string]*Issue),
+		paths:   make(map[string][]Journey),
 	}
 }
 
@@ -39,6 +42,39 @@ func (m *MemoryStore) DeleteTarget(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.targets, id)
+	delete(m.paths, id)
+	return nil
+}
+
+// ListJourneys implements JourneyStore.
+func (m *MemoryStore) ListJourneys(_ context.Context, targetID string) ([]Journey, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return slices.Clone(m.paths[targetID]), nil
+}
+
+// SaveJourney implements JourneyStore.
+func (m *MemoryStore) SaveJourney(_ context.Context, targetID string, j Journey) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.targets[targetID]; !ok {
+		return ErrTargetNotFound
+	}
+	list := slices.Clone(m.paths[targetID])
+	if i := slices.IndexFunc(list, func(o Journey) bool { return o.Name == j.Name }); i >= 0 {
+		list[i] = j
+	} else {
+		list = append(list, j)
+	}
+	m.paths[targetID] = list
+	return nil
+}
+
+// DeleteJourney implements JourneyStore.
+func (m *MemoryStore) DeleteJourney(_ context.Context, targetID, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.paths[targetID] = slices.DeleteFunc(slices.Clone(m.paths[targetID]), func(o Journey) bool { return o.Name == name })
 	return nil
 }
 

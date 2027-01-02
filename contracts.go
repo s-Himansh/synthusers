@@ -88,6 +88,9 @@ type RunRequest struct {
 	// CheckPage runs the registered checkers over a fetched page. Runners
 	// call it after every page load; its findings join the run's findings.
 	CheckPage func(ctx context.Context, target *Target, page *FetchedPage, fetch Fetcher) []Finding
+	// OnStep is set when a single journey is being tried. Journey runners
+	// call it after each step, with "" when the step passed.
+	OnStep func(step int, problem string)
 }
 
 // RunSummary describes what a visit did.

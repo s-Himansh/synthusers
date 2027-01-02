@@ -237,6 +237,9 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 		if ctx.Err() != nil { // the visit was stopped; the site did nothing wrong
 			return pageFindings, visited, ctx.Err()
 		}
+		if req.OnStep != nil {
+			req.OnStep(step, why)
+		}
 		return append(pageFindings, synthusers.Finding{
 			Type:     synthusers.TypeJourneyFail,
 			Severity: synthusers.SevCritical,
@@ -268,12 +271,12 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			pageFindings = append(pageFindings, s.checkPage(ctx, req, current)...)
 
 		case step.Fill != nil:
-			find, what := byCSS(step.Fill.Selector), "fill "+step.Fill.Selector
+			find, what := byCSS(step.Fill.Selector), "fill "+step.Fill.Selector+": "
 			if step.Fill.Label != "" {
-				find, what = byWords("field", step.Fill.Label), "fill"
+				find, what = byWords("field", step.Fill.Label), ""
 			}
 			if err := s.fill(find, step.Fill.Value); err != nil {
-				return fail(i, what+": "+err.Error())
+				return fail(i, what+err.Error())
 			}
 
 		case step.Submit != "":
@@ -285,12 +288,12 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			pageFindings = append(pageFindings, s.checkPage(ctx, req, current)...)
 
 		case step.Click != "" || step.ClickText != "":
-			find, what := byCSS(step.Click), "click "+step.Click
+			find, what := byCSS(step.Click), "click "+step.Click+": "
 			if step.ClickText != "" {
-				find, what = byWords("button or link", step.ClickText), "click"
+				find, what = byWords("button or link", step.ClickText), ""
 			}
 			if err := s.click(find); err != nil {
-				return fail(i, what+": "+err.Error())
+				return fail(i, what+err.Error())
 			}
 			current = s.location(current)
 			visited = append(visited, current)
@@ -305,6 +308,9 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if !req.NoDelays && step.Think > 0 {
 				_ = sleepCtx(ctx, step.Think.Std())
 			}
+		}
+		if req.OnStep != nil {
+			req.OnStep(i, "")
 		}
 	}
 

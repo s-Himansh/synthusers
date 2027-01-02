@@ -182,4 +182,35 @@ func TestGetTarget(t *testing.T) {
 	if _, err := s.GetTarget(ctx, "nope"); err != synthusers.ErrTargetNotFound {
 		t.Fatalf("unknown id: want ErrTargetNotFound, got %v", err)
 	}
+
+	// Test paths outlive their target being saved again, but not its removal.
+	path := synthusers.Journey{Name: "login", Steps: []synthusers.Step{
+		{Goto: "/login"}, {Fill: &synthusers.FillStep{Label: "Password", Value: "pw", Secret: true}}, {ClickText: "Sign in"}}}
+	for _, name := range []string{"login", "a second", "login"} { // the last replaces the first
+		path.Name = name
+		if err := s.SaveJourney(ctx, "shop", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.UpsertTarget(ctx, *got); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := New(ctx, dsn) // applies the schema again, like a restart
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	paths, err := restarted.ListJourneys(ctx, "shop")
+	if err != nil || len(paths) != 2 || paths[0].Name != "login" || *paths[0].Steps[1].Fill != *path.Steps[1].Fill || paths[0].Steps[2].ClickText != "Sign in" {
+		t.Fatalf("paths: %+v %v", paths, err)
+	}
+	if err := s.DeleteJourney(ctx, "shop", "a second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteTarget(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if paths, err := s.ListJourneys(ctx, "shop"); err != nil || len(paths) != 0 {
+		t.Fatalf("paths outlived their target: %+v %v", paths, err)
+	}
 }

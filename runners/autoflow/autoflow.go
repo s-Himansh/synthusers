@@ -62,7 +62,7 @@ func (r *Runner) Name() string { return "autoflow" }
 
 func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthusers.Finding, synthusers.RunSummary, error) {
 	t := req.Target
-	if !r.opts.Enabled || t.Mode == synthusers.ModeExplorer {
+	if !r.opts.Enabled || t.Mode == synthusers.ModeExplorer || req.OnStep != nil { // OnStep: one journey is being tried
 		return r.inner.Run(ctx, req)
 	}
 	base, err := url.Parse(t.StartURL)

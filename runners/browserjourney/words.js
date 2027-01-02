@@ -62,7 +62,7 @@
 			// The value of the dropdown option with this visible text or value.
 			option(want) {
 				const o = [...el.options].find(o => o.value === want || same(text(o, false), want));
-				return o ? { value: o.value } : { why: `${q(words)} has no option ${q(want)}. It has: ${list([...el.options].map(o => text(o, false)))}` };
+				return o ? { value: o.value } : { why: `${q(words)} has no option like that. It has: ${list([...el.options].map(o => text(o, false)))}` };
 			},
 		};
 	}
