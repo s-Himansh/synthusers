@@ -99,7 +99,7 @@ func (r *Runner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthus
 	summary := synthusers.RunSummary{Persona: req.Persona.Name}
 
 	// Journeys of one visit share a session, like a person's browser window.
-	s, closeSession, err := r.openSession(ctx, req.Target.InsecureSkipVerify)
+	s, closeSession, err := r.openSession(ctx, req.Target)
 	if err != nil {
 		return nil, summary, err
 	}

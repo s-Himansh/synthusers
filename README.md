@@ -372,6 +372,9 @@ warned about the moment the daemon starts, not at the first run.
   visitor. Custom personas via config.
 - Sites under test can opt out per header (`targets[].headers`), and
   `rate_limit` can be lowered per target.
+- In Chrome, `targets[].headers` go only to the site itself: the start URL's
+  host, with or without `www.`, and never from an https site to plain http.
+  Requests to other sites a page uses don't get them.
 
 ## Development
 

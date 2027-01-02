@@ -17,6 +17,9 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/security"
 	"github.com/chromedp/chromedp"
+
+	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/internal/siteheaders"
 )
 
 const (
@@ -35,7 +38,7 @@ type session struct {
 }
 
 // openSession opens the tab. The returned func closes it and drops its cookies.
-func (r *Runner) openSession(run context.Context, insecure bool) (*session, context.CancelFunc, error) {
+func (r *Runner) openSession(run context.Context, target *synthusers.Target) (*session, context.CancelFunc, error) {
 	tab, cancelTab := chromedp.NewContext(r.baseCtx, chromedp.WithNewBrowserContext())
 	stop := context.AfterFunc(run, cancelTab)
 	closeTab := func() { stop(); cancelTab() }
@@ -59,9 +62,12 @@ func (r *Runner) openSession(run context.Context, insecure bool) (*session, cont
 			}
 			// Per tab, so other targets sharing this browser keep TLS verification.
 			_, err := cdp.Call(ctx, t, security.SetIgnoreCertificateErrors,
-				security.SetIgnoreCertificateErrorsParams{Ignore: insecure})
+				security.SetIgnoreCertificateErrorsParams{Ignore: target.InsecureSkipVerify})
 			return err
 		}))
+	}
+	if err == nil {
+		err = siteheaders.Send(tab, target)
 	}
 	if err != nil {
 		closeTab()
