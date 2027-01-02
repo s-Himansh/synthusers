@@ -52,7 +52,7 @@ func TestFindByWords(t *testing.T) {
 		{"dropdown by visible text", `<form action="/sent" method="post"><label>Size <select name="s"><option value="1">Small</option><option value="2">Large</option></select></label>` + send,
 			[]synthusers.Step{fill("Size", "large"), click("Send"), shows("[s=2]")}, ""},
 		{"dropdown without the option", `<form><label>Size <select name="s"><option>Small</option><option>Large</option></select></label></form>`,
-			[]synthusers.Step{fill("Size", "Huge")}, `"Size" has no option "Huge". It has: Small, Large`},
+			[]synthusers.Step{fill("Size", "Huge")}, `"Size" has no option like that. It has: Small, Large`},
 		{"misspelt field", `<form><input type="hidden" name="h"><label>Username <input name="u"></label><label>Password <input name="p" type="password"></label></form>`,
 			[]synthusers.Step{fill("Pasword", "x")}, `no field called "Pasword". This page has: Username, Password`},
 		{"misspelt button", `<a href="/sent">Help</a><button>Sign in</button>`,

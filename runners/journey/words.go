@@ -97,7 +97,7 @@ func pickOption(sel *html.Node, label, want string) (value, why string) {
 		}
 		texts = append(texts, text)
 	}
-	return "", fmt.Sprintf("%q has no option %q. It has: %s", label, want, listWords(texts))
+	return "", fmt.Sprintf("%q has no option like that. It has: %s", label, listWords(texts)) // the value may be secret
 }
 
 func isField(n *html.Node) bool {

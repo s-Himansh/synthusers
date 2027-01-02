@@ -7,6 +7,15 @@ CREATE TABLE IF NOT EXISTS targets (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Test paths, kept apart from spec so that saving a target cannot drop them.
+CREATE TABLE IF NOT EXISTS journeys (
+    target_id  TEXT NOT NULL REFERENCES targets (id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    spec       JSONB NOT NULL,          -- full synthusers.Journey document
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (target_id, name)
+);
+
 CREATE TABLE IF NOT EXISTS runs (
     id          BIGSERIAL PRIMARY KEY,
     target_id   TEXT NOT NULL,

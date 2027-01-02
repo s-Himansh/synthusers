@@ -67,6 +67,9 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 	// reported real problems earlier, and a passing journey may too.
 	var pageFindings []synthusers.Finding
 	fail := func(step int, why string) ([]synthusers.Finding, []string, error) {
+		if req.OnStep != nil {
+			req.OnStep(step, why)
+		}
 		failFinding := synthusers.Finding{
 			Type:     synthusers.TypeJourneyFail,
 			Severity: synthusers.SevCritical,
@@ -118,7 +121,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if step.Fill.Label != "" {
 				name, value, why := fillByWords(doc, step.Fill)
 				if why != "" {
-					return fail(i, "fill: "+why)
+					return fail(i, why)
 				}
 				filled[name] = value
 				break
@@ -176,7 +179,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 				what = step.ClickText
 				var why string
 				if node, why = findByWords(doc, "button or link", what); node == nil {
-					return fail(i, "click: "+why)
+					return fail(i, why)
 				}
 			} else if node = QueryFirst(doc, what); node == nil {
 				return fail(i, fmt.Sprintf("click: no element matches %q on %s", what, current))
@@ -235,6 +238,9 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if !req.NoDelays && step.Think > 0 {
 				_ = sleepCtx(ctx, step.Think.Std())
 			}
+		}
+		if req.OnStep != nil {
+			req.OnStep(i, "")
 		}
 	}
 

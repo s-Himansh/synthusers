@@ -111,8 +111,8 @@ For journeys, schedules or Postgres, use a config file:
 Local only by default: it has **no login**, and anyone who can reach it can
 add or remove sites. Put an authenticating proxy in front before exposing it,
 and have the proxy keep the original `Host` header. Changes sent by other
-websites are refused, and the API never returns header values or the values
-journeys type into forms.
+websites are refused. The API never returns header values, what journeys from
+the config type into forms, or what test paths type into hidden fields.
 
 - **Overview**: key numbers with small charts, live visits, the issues that
   need attention, and what Chrome is doing. Each live visit is a route of
@@ -121,11 +121,40 @@ journeys type into forms.
   auto-resolve).
 - **Chrome**: whether the browser is reachable, and recent JavaScript checks
   and journeys.
-- **Sites**: add a site, visit it now, or remove it.
+- **Sites**: add a site, visit it now, remove it, or edit its
+  [test paths](#test-paths).
 - **Visits**: what the users did recently.
 - JSON API under `/api/*` (`/api/stats`, `/api/issues`, `/api/targets`,
   `/api/runs`, `/api/browser`, `/api/live` (SSE)) and `/healthz`: everything
   the UI does is available to scripts.
+
+### Test paths
+
+A test path is a journey added in the dashboard, without code or a restart:
+**Sites → Test paths → New test path**. List the steps in the words on the
+page (open `/login`, fill in "Password", click "Sign in", the page should show
+"Welcome back"), press **Try it** to see which step fails and why, then
+**Save**. Every visitor runs it on each visit, after the journeys from the
+config, unless the site is set to "Explore only".
+
+- **Steps are real.** Trying or visiting submits forms and places orders. With
+  three visitors, a path that orders something orders three per visit.
+- **Use a test account.** Passwords are stored unencrypted. They are never
+  shown again, and are deleted if the site moves to another address; the path
+  then waits until you type them again. If the site's own form puts a password
+  in the page address, it can still appear in live visits and issues.
+- Paths only open pages on the site's own address. Journeys from the config
+  are read-only here, and win over a test path with the same name.
+- Limits: 20 paths per site, 50 steps per path, one try at a time per site,
+  each stopped after two minutes.
+- They survive restarts with Postgres, not with the in-memory store.
+
+| Request | Does |
+|---|---|
+| `GET /api/targets/{id}/journeys` | list them, with their `source` (`config` or `dashboard`) |
+| `PUT /api/targets/{id}/journeys/{name}` | add or replace: `{"steps":[{"goto":"/login"}, …]}` |
+| `DELETE /api/targets/{id}/journeys/{name}` | delete, and resolve its issue |
+| `POST /api/targets/{id}/journeys/try` | run once without saving; returns each step's result |
 
 ## Alerts
 
@@ -269,7 +298,10 @@ eng.Start(ctx) // returns immediately; cancel ctx to stop
 
 Optional pieces: `eng.UseJS(jserror.New(jserror.Options{RemoteURL: "http://chrome:9222"}))`
 for browser checks, `postgres.New(ctx, dsn)` for a durable store, and
-`eng.NewFetcher(target, persona)` if you write your own runner.
+`eng.NewFetcher(target, persona)` if you write your own runner. A custom store
+can keep test paths by also implementing `synthusers.JourneyStore`, and a
+custom journey runner reports each step to "Try it" through
+`RunRequest.OnStep`.
 The core package depends only on the standard library plus
 `golang.org/x/net`; every optional capability is a subpackage you wire in.
 

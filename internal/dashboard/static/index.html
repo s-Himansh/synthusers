@@ -237,6 +237,24 @@
   /* ---- forms ---- */
   .addrow { display: grid; gap: 8px; grid-template-columns: minmax(220px, 2fr) minmax(120px, 1fr) repeat(3, minmax(130px, 1fr)) auto; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 
+  .paths { margin-top: 16px; }
+  .paths .body { padding: 4px 16px 16px; }
+  .paths p { margin: 0 0 10px; font-size: 13px; }
+  .paths .list { padding: 0; margin-bottom: 12px; }
+  .paths .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pathform { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 12px; }
+  .pathform label { font-size: 13px; }
+  .pathform .name { display: grid; gap: 4px; max-width: 420px; }
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .steps li { position: relative; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-left: 30px; }
+  .steps .no { position: absolute; left: 0; top: 6px; width: 22px; text-align: right; color: var(--muted); font-size: 13px; }
+  .steps .field { flex: 1 1 150px; }
+  .steps select.field { flex: 0 0 170px; }
+  .steps .opt { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 12px; }
+  .steps .raw { flex: 1 1 300px; font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .steps .res { flex-basis: 100%; font-size: 12.5px; overflow-wrap: anywhere; }
+  .steps .res:empty { display: none; }
+
   @media (max-width: 1200px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } .addrow { grid-template-columns: 1fr 1fr; } .addrow .field:first-child, .addrow .btn { grid-column: 1 / -1; } }
   @media (max-width: 860px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
@@ -660,10 +678,13 @@ const VIEW_IMPL = {
     };
     const wrap = el("div", "tablewrap"), table = el("table"), body = el("tbody");
     table.innerHTML = `<thead><tr><th>Site</th><th>Address</th><th>Runs</th><th>Schedule</th><th>Visitors</th><th>Last visit</th><th><span class="sr">Actions</span></th></tr></thead>`;
-    table.append(body); wrap.append(table); c.append(form, wrap); root.append(c);
+    table.append(body); wrap.append(table); c.append(form, wrap);
+    const paths = el("div"); // outside update(), which would wipe a half-filled form
+    root.append(c, paths);
     return {
       root,
       update() {
+        if (paths.dataset.site && !state.targets.some(t => t.id === paths.dataset.site)) closePaths(paths);
         if (!state.targets.length) { body.replaceChildren(emptyRow("No sites yet. Add one above and the synthetic users start visiting it.", 7)); return; }
         body.replaceChildren(...state.targets.map(t => {
           const tr = el("tr"), last = state.runs.find(r => r.target_id === t.id);
@@ -674,7 +695,9 @@ const VIEW_IMPL = {
           run.onclick = () => act(() => api(`/api/targets/${t.id}/run`, { method: "POST" }));
           const del = el("button", "btn sm ghost danger", "Remove"); del.type = "button";
           del.onclick = () => { if (confirm(`Remove ${t.name || t.id}? Its visits stop.`)) act(() => api(`/api/targets/${t.id}`, { method: "DELETE" })); };
-          acts.append(run, " ", del);
+          const edit = el("button", "btn sm", "Test paths"); edit.type = "button";
+          edit.onclick = () => openPaths(paths, t);
+          acts.append(run, " ", edit, " ", del);
           tr.append(name, addr, el("td", "", { both: "Explore and journeys", explorer: "Explore only", journey: "Journeys only" }[t.mode || "both"] || t.mode),
             el("td", "muted", t.interval ? `every ${t.interval.replace(/0s$/, "").replace(/m0$/, "m")}` : "default"),
             el("td", "muted", String(t.visitors || 1)), last ? cell(timeEl(last.started_at)) : el("td", "muted", "not yet"), acts);
@@ -719,7 +742,7 @@ const PART_COPY = {
   journeys: {
     title: "Journeys", off: "No journey runner is set up.",
     http: "Journeys run over plain HTTP, without a browser, so page scripts don't run. Set browser_journey.enabled in the config to replay them in Chrome.",
-    unit: "journeys run", failWord: "failed", none: "No journeys run yet. They run during each visit to a site that has journeys in its config.",
+    unit: "journeys run", failWord: "failed", none: "No journeys run yet. They run during each visit to a site that has test paths.",
     what: (r) => r.name || shortURL(r.url), why: (r) => r.summary,
   },
 };
@@ -777,6 +800,179 @@ function chromeCompact() {
     if (p.total) out.push(resultList(p, copy, 3));
   }
   return out;
+}
+
+// ---- test paths: list, edit and try the journeys of one site ---------------------------------
+function button(text, cls, onclick) { const b = el("button", "btn " + cls, text); b.type = "button"; b.onclick = onclick; return b; }
+function closePaths(box) { box.replaceChildren(); delete box.dataset.site; }
+
+async function openPaths(box, t, note) {
+  const url = `/api/targets/${encodeURIComponent(t.id)}/journeys`;
+  let list;
+  try { list = await api(url); } catch (e) { alert(e.message); return; }
+  box.dataset.site = t.id;
+  const c = card(`Test paths for ${t.name || t.id}`, "", button("Close", "sm ghost", () => closePaths(box)));
+  c.classList.add("paths");
+  const body = el("div", "body"), status = el("p", note ? "ok" : "", note || ""), ul = el("ul", "list");
+  status.setAttribute("role", "status");
+  body.append(status);
+  if (t.mode === "explorer") body.append(el("p", "bad", "This site is set to “Explore only”, so its test paths don't run. Add the site again with “Explore and journeys” to run them."));
+  if (!list.length) body.append(el("p", "muted", "No test paths yet. A test path is a list of steps, like logging in, that every visit repeats."));
+  const formBox = el("div");
+  const edit = (path) => { formBox.replaceChildren(pathForm(box, t, url, path)); formBox.querySelector("input:not([disabled])")?.focus(); };
+  for (const p of list) {
+    const li = el("li"), acts = el("div", "acts");
+    li.append(el("b", "t", p.name));
+    if (p.source === "config") acts.append(el("span", "r", "From the config file"));
+    else {
+      acts.append(button("Edit", "sm", () => edit(p)), button("Delete", "sm ghost danger", async () => {
+        if (!confirm(`Delete the test path “${p.name}”?`)) return;
+        try { await api(`${url}/${encodeURIComponent(p.name)}`, { method: "DELETE" }); await openPaths(box, t, `Deleted “${p.name}”.`); refresh(); }
+        catch (e) { alert(e.message); }
+      }));
+      for (const b of acts.children) b.setAttribute("aria-label", `${b.textContent} ${p.name}`);
+    }
+    li.append(acts, el("div", "s" + (p.paused ? " bad" : ""), {
+      same_name: "Not running: the config file has a path with the same name.",
+      needs_secret: "Not running: the site's address changed. Edit this path and type its password again.",
+    }[p.paused] || plural(p.steps.length, "step")));
+    ul.append(li);
+  }
+  if (list.length) body.append(ul);
+  body.append(button("New test path", "", () => edit(null)), formBox);
+  c.append(body); box.replaceChildren(c);
+  c.scrollIntoView({ block: "nearest" });
+}
+
+const STEP_KINDS = { goto: "Open page", fill: "Fill in", click: "Click", shows: "Page should show" };
+// stepRow edits one step. Steps the form has no fields for (written through the API) are kept as they are.
+function stepRow(step, changed) {
+  const li = el("li"), no = el("span", "no"), fields = el("span"), res = el("div", "res");
+  fields.style.display = "contents";
+  const e = step.expect;
+  let kind = step.goto !== undefined ? "goto" : step.fill ? "fill" : step.click_text !== undefined || step.click ? "click"
+    : e && Object.keys(e).every(k => k === "contains") ? "shows" : "raw";
+  let css = !!(step.fill?.selector || step.click);
+  let read = () => step;
+  const input = (value, label, hint) => { const i = el("input", "field"); i.value = value || ""; i.setAttribute("aria-label", label); i.placeholder = hint || label; return i; };
+  const check = (text, on) => { const l = el("label", "opt"), i = el("input"); i.type = "checkbox"; i.checked = on; l.append(i, text); return [l, i]; };
+  function draw(s) {
+    if (kind === "raw") { fields.replaceChildren(el("span", "raw", JSON.stringify(s))); return; }
+    if (kind === "goto") {
+      const page = input(s.goto, "Page address", "/login");
+      read = () => ({ goto: page.value.trim() });
+      fields.replaceChildren(page);
+      return;
+    }
+    if (kind === "shows") {
+      const text = input(s.expect?.contains, "Text the page should show", "Welcome back");
+      read = () => ({ expect: { contains: text.value } });
+      fields.replaceChildren(text);
+      return;
+    }
+    const [cssLabel, cssBox] = check("Use a selector", css);
+    cssLabel.title = "For things without words, or when several have the same words";
+    cssBox.onchange = () => { const now = read(); css = cssBox.checked; draw(now); fields.querySelector("input").focus(); changed(); };
+    const words = s.fill ? s.fill.label || s.fill.selector : s.click_text || s.click;
+    if (kind === "click") {
+      const what = input(words, css ? "Selector" : "Words on the button or link", css ? "#menu a" : "Sign in");
+      read = () => css ? { click: what.value.trim() } : { click_text: what.value.trim() };
+      fields.replaceChildren(what, cssLabel);
+      return;
+    }
+    const what = input(words, css ? "Selector" : "Name of the field", css ? "input[name=email]" : "Email");
+    const value = input(s.fill?.value, "What to type", s.fill?.kept ? "saved, type to replace" : "What to type");
+    const [secretLabel, secret] = check("Hide", !!s.fill?.secret);
+    secretLabel.title = "Never shown again after saving";
+    value.autocomplete = "off";
+    const hide = () => { value.type = secret.checked ? "password" : "text"; };
+    // Names that mention a password are always secret; the server insists on it too.
+    what.oninput = () => { const must = /passw|passcode|passphrase/i.test(what.value); if (must) secret.checked = true; secret.disabled = must; hide(); };
+    secret.onchange = hide;
+    what.oninput();
+    read = () => ({ fill: { [css ? "selector" : "label"]: what.value.trim(), value: value.value, ...(secret.checked && { secret: true }) } });
+    fields.replaceChildren(what, el("span", "muted", "with"), value, secretLabel, cssLabel);
+  }
+  const pick = el("select", "field"); pick.setAttribute("aria-label", "What to do");
+  for (const [k, text] of Object.entries(STEP_KINDS)) { const o = el("option", "", text); o.value = k; pick.append(o); }
+  pick.value = kind;
+  pick.onchange = () => { kind = pick.value; css = false; draw({}); changed(); };
+  draw(step);
+  li.append(no, ...(kind === "raw" ? [] : [pick]), fields);
+  return {
+    li, read: () => read(),
+    number(n) { no.textContent = n + "."; },
+    result(r) {
+      res.className = "res " + ({ passed: "ok", failed: "bad" }[r?.status] || "muted");
+      res.textContent = !r ? "" : { passed: "Passed", failed: `Failed: ${r.problem}`, not_reached: "Not reached" }[r.status];
+      if (!res.isConnected) li.append(res);
+    },
+  };
+}
+
+function pathForm(box, t, url, path) {
+  const form = el("form", "pathform"), list = el("ol", "steps"), rows = [];
+  const nameBox = el("label", "name", "Name"), name = el("input", "field");
+  name.value = path?.name || ""; name.required = true; name.maxLength = 80; name.placeholder = "Login works"; name.disabled = !!path;
+  nameBox.append(name);
+  const status = el("p"); status.setAttribute("role", "status");
+  const say = (text, cls) => { status.textContent = text; status.className = cls || ""; };
+  const stale = () => { rows.forEach(r => r.result(null)); say(""); };
+  const order = () => { list.replaceChildren(...rows.map((r, i) => { r.number(i + 1); return r.li; })); stale(); };
+  function add(step) {
+    const row = stepRow(step, stale);
+    const move = (by) => {
+      const i = rows.indexOf(row), to = i + by;
+      if (to < 0 || to >= rows.length) return;
+      rows.splice(i, 1); rows.splice(to, 0, row); order();
+      (by < 0 ? up : down).focus();
+    };
+    const up = button("↑", "sm ghost", () => move(-1)), down = button("↓", "sm ghost", () => move(1));
+    const del = button("Remove", "sm ghost danger", () => {
+      const i = rows.indexOf(row); rows.splice(i, 1); order();
+      (rows[Math.min(i, rows.length - 1)]?.li.querySelector("select, button") || more).focus();
+    });
+    up.setAttribute("aria-label", "Move step up"); down.setAttribute("aria-label", "Move step down"); del.setAttribute("aria-label", "Remove step");
+    row.li.append(up, down, del);
+    rows.push(row);
+  }
+  for (const s of path?.steps || [{ goto: "" }]) add(s.fill?.secret ? { fill: { ...s.fill, kept: path.paused !== "needs_secret" } } : s);
+  const more = button("Add step", "", () => { add(rows.length ? { click_text: "" } : { goto: "" }); order(); rows.at(-1).li.querySelector("select").focus(); });
+  const tryIt = button("Try it", "", async () => {
+    stale();
+    const steps = rows.map(r => r.read());
+    busy(true); say("Trying it. This can take a minute…", "muted");
+    try {
+      const res = await api(`${url}/try`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.value.trim() || "New test path", steps }) });
+      res.steps.forEach((r, i) => rows[i].result(r));
+      if (res.passed) say("Every step passed.", "ok");
+      else say(res.error ? `It could not finish: ${res.error}` : "It stopped at the failed step above.", "bad");
+    } catch (e) { say(e.message, "bad"); }
+    busy(false);
+  });
+  const save = el("button", "btn primary", "Save"); save.type = "submit";
+  // While a try runs the steps must stay as they were sent, or results land on the wrong ones.
+  const fieldset = el("fieldset"); fieldset.style.cssText = "display:contents;border:0";
+  const busy = (on) => { fieldset.disabled = on; };
+  const acts = el("div", "acts"); acts.append(more, tryIt, save, button("Cancel", "ghost", () => form.remove()));
+  form.oninput = stale;
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    busy(true);
+    try {
+      await api(`${url}/${encodeURIComponent(name.value.trim())}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ steps: rows.map(r => r.read()) }) });
+      await openPaths(box, t, `Saved “${name.value.trim()}”. It runs on the next visit.`);
+    } catch (e) { busy(false); say(e.message, "bad"); }
+  };
+  const notes = el("div");
+  const note = (text) => notes.append(el("p", "muted", text));
+  note("Use the words you see on the page. “Try it” and every visit do the steps for real: forms are submitted, orders are placed. Use a test account; passwords are stored unencrypted.");
+  if (t.visitors > 1) note(`${t.visitors} visitors browse this site at once and each one does every test path, so a path that places an order places ${t.visitors} per visit.`);
+  if (state.browser && !state.browser.journeys.real_browser) note("Test paths run without a browser, so steps that need JavaScript fail. Set browser_journey.enabled in the config to run them in Chrome.");
+  fieldset.append(nameBox, list, acts);
+  form.append(notes, fieldset, status);
+  order();
+  return form;
 }
 
 // ---- data refresh ---------------------------------------------------------------------------
