@@ -275,3 +275,32 @@ func TestTryStartsWithoutCookies(t *testing.T) {
 		}
 	}
 }
+
+// deletingRunner deletes a test path while a visit is running it.
+type deletingRunner struct {
+	synthusers.Runner
+	during func()
+}
+
+func (r deletingRunner) Run(ctx context.Context, req *synthusers.RunRequest) ([]synthusers.Finding, synthusers.RunSummary, error) {
+	r.during()
+	return r.Runner.Run(ctx, req)
+}
+
+func TestTestPathDeletedDuringVisit(t *testing.T) {
+	a, base := newPathAPI(t, journey.New())
+	failing := strings.Replace(loginPath, "Welcome back", "No such text", 1)
+	a.addSite(base, synthusers.Journey{Name: "from config", Steps: []synthusers.Step{
+		{Goto: "/"}, {Expect: &synthusers.ExpectStep{Contains: "No such text"}}}})
+	a.call("PUT", "shop/journeys/deleted", failing, 200)
+	a.call("PUT", "shop/journeys/kept", failing, 200)
+	a.eng.SetRunner("journey", deletingRunner{journey.New(), func() { a.call("DELETE", "shop/journeys/deleted", "", 200) }})
+	a.visit()
+	open := map[string]bool{}
+	for _, i := range a.failures("open") {
+		open[i.URLKey] = true
+	}
+	if len(open) != 2 || !open["journey:kept"] || !open["journey:from config"] {
+		t.Errorf("open issues = %v, want only the two paths that still exist", open)
+	}
+}
