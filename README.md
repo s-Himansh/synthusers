@@ -183,6 +183,20 @@ regex / headers / max_ms), `think` (human pause). Selectors support
 `tag`, `#id`, `.class`, `[attr]`, `[attr=v]`, `[attr*=v]` and descendant
 combinators — enough for real forms without a full CSS engine.
 
+Steps can also use the words on the page instead of selectors:
+
+```yaml
+- fill: { label: "Password", value: "hunter2" }
+- click_text: "Sign in"
+```
+
+`label` matches a field's label, `aria-label` or placeholder; `click_text`
+matches a button's or link's text, `aria-label` or image description. The
+whole text must match; case and extra spaces don't matter. For a dropdown,
+`value` can be the option's visible text. If nothing matches, or more than one
+thing does, the step fails and says what the page has. Checkboxes still need a
+selector, and Chrome.
+
 Journeys run over plain HTTP by default, so page scripts don't run. Set
 `browser_journey.enabled: true` to replay them in Chrome, which JavaScript
 sites need. There, each step waits up to `browser_journey.wait` (10s) for its

@@ -94,6 +94,13 @@ targets:
           - expect: { contains: "Welcome back" }
           - click: "a[href=/logout]"
           - expect: { contains: "Demo Shop" }
+      - name: login-by-words       # the same login without selectors
+        steps:
+          - goto: /login
+          - fill: { label: "Username", value: "demo" }
+          - fill: { label: "Password", value: "hunter2" }
+          - click_text: "Sign in"
+          - expect: { contains: "Welcome back" }
       - name: wrong-password-is-caught
         steps:
           - goto: /login

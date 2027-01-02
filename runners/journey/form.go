@@ -20,7 +20,7 @@ func collectFormValues(form *html.Node, filled map[string]string) url.Values {
 		if n.Type == html.ElementNode {
 			switch n.Data {
 			case "input":
-				name := strings.ToLower(attrOf(n, "name"))
+				name := attrOf(n, "name")
 				typ := strings.ToLower(attrOf(n, "type"))
 				if name == "" || typ == "submit" || typ == "button" || typ == "image" || typ == "file" || typ == "reset" {
 					break
@@ -38,17 +38,17 @@ func collectFormValues(form *html.Node, filled map[string]string) url.Values {
 					values.Set(name, fieldValue(n, filled))
 				}
 			case "select":
-				name := strings.ToLower(attrOf(n, "name"))
+				name := attrOf(n, "name")
 				if name == "" {
 					break
 				}
 				values.Set(name, selectValue(n, filled))
 			case "textarea":
-				name := strings.ToLower(attrOf(n, "name"))
+				name := attrOf(n, "name")
 				if name == "" {
 					break
 				}
-				if v, ok := filled[name]; ok {
+				if v, ok := filled[strings.ToLower(name)]; ok {
 					values.Set(name, v)
 				} else {
 					values.Set(name, textContent(n))

@@ -236,7 +236,9 @@ func withoutSecrets(t synthusers.Target) synthusers.Target {
 		steps := slices.Clone(t.Journeys[i].Steps)
 		for k, s := range steps {
 			if s.Fill != nil {
-				steps[k].Fill = &synthusers.FillStep{Selector: s.Fill.Selector}
+				fill := *s.Fill
+				fill.Value = ""
+				steps[k].Fill = &fill
 			}
 		}
 		t.Journeys[i].Steps = steps

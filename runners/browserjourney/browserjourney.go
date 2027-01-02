@@ -268,8 +268,12 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			pageFindings = append(pageFindings, s.checkPage(ctx, req, current)...)
 
 		case step.Fill != nil:
-			if err := s.fill(step.Fill.Selector, step.Fill.Value); err != nil {
-				return fail(i, "fill "+step.Fill.Selector+": "+err.Error())
+			find, what := byCSS(step.Fill.Selector), "fill "+step.Fill.Selector
+			if step.Fill.Label != "" {
+				find, what = byWords("field", step.Fill.Label), "fill"
+			}
+			if err := s.fill(find, step.Fill.Value); err != nil {
+				return fail(i, what+": "+err.Error())
 			}
 
 		case step.Submit != "":
@@ -280,9 +284,13 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			visited = append(visited, current)
 			pageFindings = append(pageFindings, s.checkPage(ctx, req, current)...)
 
-		case step.Click != "":
-			if err := s.click(step.Click); err != nil {
-				return fail(i, "click "+step.Click+": "+err.Error())
+		case step.Click != "" || step.ClickText != "":
+			find, what := byCSS(step.Click), "click "+step.Click
+			if step.ClickText != "" {
+				find, what = byWords("button or link", step.ClickText), "click"
+			}
+			if err := s.click(find); err != nil {
+				return fail(i, what+": "+err.Error())
 			}
 			current = s.location(current)
 			visited = append(visited, current)
@@ -416,10 +424,14 @@ func stepLabel(s synthusers.Step) string {
 	switch {
 	case s.Goto != "":
 		return "goto " + s.Goto
+	case s.Fill != nil && s.Fill.Label != "":
+		return fmt.Sprintf("fill %q", s.Fill.Label)
 	case s.Fill != nil:
 		return fmt.Sprintf("fill %s", s.Fill.Selector)
 	case s.Submit != "":
 		return "submit " + s.Submit
+	case s.ClickText != "":
+		return fmt.Sprintf("click %q", s.ClickText)
 	case s.Click != "":
 		return "click " + s.Click
 	case s.Expect != nil:

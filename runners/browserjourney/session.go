@@ -2,11 +2,13 @@ package browserjourney
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -122,21 +124,43 @@ func (s *session) goTo(abs string) (final string, err error) {
 	return final, err
 }
 
+//go:embed words.js
+var wordsJS string
+
+// finder is a JavaScript expression that gives {el, name} or {why}.
+type finder string
+
+func byCSS(selector string) finder {
+	return finder(fmt.Sprintf(`(function(sel){
+		var el = document.querySelector(sel);
+		return el ? { el: el, name: sel } : { why: "element not found: " + sel };
+	})(%s)`, jsString(cssSelector(selector))))
+}
+
+func byWords(kind, words string) finder {
+	return finder(fmt.Sprintf("%s(%s, %s)", strings.TrimSpace(wordsJS[strings.Index(wordsJS, "(function"):]), jsString(kind), jsString(words)))
+}
+
 // fill sets a field the way typing does. The value goes through the
 // element's native setter because React replaces `value` on the element and
 // ignores input events for values assigned through its replacement.
-func (s *session) fill(selector, value string) error {
-	js := fmt.Sprintf(`(function(sel, value){
-		var el = document.querySelector(sel);
-		if (!el) return "element not found: " + sel;
-		if (el.disabled) return "field is disabled: " + sel;
+func (s *session) fill(find finder, value string) error {
+	js := fmt.Sprintf(`(function(found, value){
+		var el = found.el;
+		if (!el) return found.why;
+		if (el.disabled) return "field is disabled: " + found.name;
+		if (found.option && el.tagName === "SELECT") {
+			var option = found.option(value);
+			if (option.why) return option.why;
+			value = option.value;
+		}
 		el.focus();
 		var native = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value");
 		if (native && native.set) native.set.call(el, value); else el.value = value;
 		el.dispatchEvent(new Event("input", { bubbles: true }));
 		el.dispatchEvent(new Event("change", { bubbles: true }));
 		return "";
-	})(%s, %s)`, jsString(cssSelector(selector)), jsString(value))
+	})(%s, %s)`, find, jsString(value))
 	return s.step(func(ctx context.Context) error {
 		return s.poll(ctx, evalProbe(js))
 	})
@@ -144,22 +168,21 @@ func (s *session) fill(selector, value string) error {
 
 // click waits for the element to be visible and enabled, clicks it, and
 // waits for the page it leads to, if any.
-func (s *session) click(selector string) error {
-	sel := cssSelector(selector)
+func (s *session) click(find finder) error {
 	// Checked in the page: chromedp.WaitEnabled reads a cached copy of the
 	// attributes and can miss a button that becomes enabled later.
-	ready := fmt.Sprintf(`(function(sel){
-		var el = document.querySelector(sel);
-		if (!el) return "element not found: " + sel;
-		if (!el.getClientRects().length || getComputedStyle(el).visibility !== "visible") return "element is not visible: " + sel;
-		if (el.matches(":disabled")) return "element is disabled: " + sel;
+	ready := fmt.Sprintf(`(function(found){
+		var el = found.el;
+		if (!el) return found.why;
+		if (!el.getClientRects().length || getComputedStyle(el).visibility !== "visible") return "element is not visible: " + found.name;
+		if (el.matches(":disabled")) return "element is disabled: " + found.name;
 		return "";
-	})(%s)`, jsString(sel))
+	})(%s)`, find)
 	return s.step(func(ctx context.Context) error {
 		if err := s.poll(ctx, evalProbe(ready)); err != nil {
 			return err
 		}
-		if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS(sel))); err != nil {
+		if err := chromedp.Do(ctx, chromedp.Click(chromedp.JSPath(find+".el"))); err != nil {
 			return err
 		}
 		return s.settle(ctx)

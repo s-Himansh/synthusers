@@ -115,6 +115,14 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if doc == nil {
 				return fail(i, "fill: page "+current+" has no parseable HTML")
 			}
+			if step.Fill.Label != "" {
+				name, value, why := fillByWords(doc, step.Fill)
+				if why != "" {
+					return fail(i, "fill: "+why)
+				}
+				filled[name] = value
+				break
+			}
 			node := QueryFirst(doc, step.Fill.Selector)
 			if node == nil {
 				return fail(i, fmt.Sprintf("fill: no element matches %q on %s", step.Fill.Selector, current))
@@ -154,7 +162,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			}
 			pageFindings = append(pageFindings, req.CheckPage(ctx, t, page, req.Fetch)...)
 
-		case step.Click != "":
+		case step.Click != "" || step.ClickText != "":
 			if lastPage == nil {
 				return fail(i, "click: no page loaded yet")
 			}
@@ -162,14 +170,21 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 			if doc == nil {
 				return fail(i, "click: page "+current+" has no parseable HTML")
 			}
-			node := QueryFirst(doc, step.Click)
-			if node == nil {
-				return fail(i, fmt.Sprintf("click: no element matches %q on %s", step.Click, current))
+			what := step.Click
+			var node *html.Node
+			if step.ClickText != "" {
+				what = step.ClickText
+				var why string
+				if node, why = findByWords(doc, "button or link", what); node == nil {
+					return fail(i, "click: "+why)
+				}
+			} else if node = QueryFirst(doc, what); node == nil {
+				return fail(i, fmt.Sprintf("click: no element matches %q on %s", what, current))
 			}
 			if node.Data == "a" {
 				href := attrOf(node, "href")
 				if href == "" {
-					return fail(i, fmt.Sprintf("click: %q has no href", step.Click))
+					return fail(i, fmt.Sprintf("click: %q has no href", what))
 				}
 				page, perr := req.Fetch.FetchPage(ctx, resolveURL(base, current, href))
 				if perr != nil {
@@ -205,7 +220,7 @@ func (r *Runner) runOne(ctx context.Context, req *synthusers.RunRequest, j synth
 				}
 				pageFindings = append(pageFindings, req.CheckPage(ctx, t, page, req.Fetch)...)
 			} else {
-				return fail(i, fmt.Sprintf("click: element %q is neither a link nor a submit button", step.Click))
+				return fail(i, fmt.Sprintf("click: element %q is neither a link nor a submit button", what))
 			}
 
 		case step.Expect != nil:
@@ -241,7 +256,7 @@ func checkExpectation(p *synthusers.FetchedPage, e *synthusers.ExpectStep) strin
 	if e.Status != 0 && p.Status != e.Status {
 		unmet = append(unmet, fmt.Sprintf("status is %d, want %d", p.Status, e.Status))
 	}
-	if e.Contains != "" && !strings.Contains(string(p.Body), e.Contains) {
+	if e.Contains != "" && !strings.Contains(string(p.Body), e.Contains) && !showsText(p.Body, e.Contains) {
 		unmet = append(unmet, fmt.Sprintf("body does not contain %q", e.Contains))
 	}
 	if e.NotContains != "" && strings.Contains(string(p.Body), e.NotContains) {
@@ -266,6 +281,13 @@ func checkExpectation(p *synthusers.FetchedPage, e *synthusers.ExpectStep) strin
 	return strings.Join(unmet, "; ")
 }
 
+// showsText looks for text as it reads on the page, where tags or entities
+// split it in the HTML.
+func showsText(body []byte, text string) bool {
+	doc := parseDoc(body)
+	return doc != nil && strings.Contains(visibleText(doc, false), text)
+}
+
 func describeJourney(j synthusers.Journey, failedStep int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "journey %q, %d steps:", j.Name, len(j.Steps))
@@ -282,10 +304,14 @@ func stepLabel(s synthusers.Step) string {
 	switch {
 	case s.Goto != "":
 		return "goto " + s.Goto
+	case s.Fill != nil && s.Fill.Label != "":
+		return fmt.Sprintf("fill %q", s.Fill.Label)
 	case s.Fill != nil:
 		return fmt.Sprintf("fill %s", s.Fill.Selector)
 	case s.Submit != "":
 		return "submit " + s.Submit
+	case s.ClickText != "":
+		return fmt.Sprintf("click %q", s.ClickText)
 	case s.Click != "":
 		return "click " + s.Click
 	case s.Expect != nil:
