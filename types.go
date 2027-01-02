@@ -144,10 +144,14 @@ type Assertion struct {
 	MinBytes    int    `json:"min_bytes,omitempty" yaml:"min_bytes"`       // body must be at least this large
 }
 
-// FillStep sets the value of a form field before a submit step.
+// FillStep sets the value of a form field before a submit step. Name the
+// field with Selector or Label; Label wins when both are set.
 type FillStep struct {
-	Selector string `json:"selector" yaml:"selector"`
-	Value    string `json:"value" yaml:"value"`
+	Selector string `json:"selector,omitempty" yaml:"selector"`
+	// Label is the field's words on the page: its label, aria-label or
+	// placeholder. Case, extra spaces and a trailing ":" or "*" don't matter.
+	Label string `json:"label,omitempty" yaml:"label"`
+	Value string `json:"value" yaml:"value"`
 }
 
 // ExpectStep asserts facts about the response produced by the previous step.
@@ -163,10 +167,14 @@ type ExpectStep struct {
 // Step is one action of a Journey. Exactly one field should be set; a step
 // with nothing set acts as a human think-pause.
 type Step struct {
-	Goto   string      `json:"goto,omitempty" yaml:"goto"`     // relative or absolute URL to open
-	Fill   *FillStep   `json:"fill,omitempty" yaml:"fill"`     // fill a form field
-	Submit string      `json:"submit,omitempty" yaml:"submit"` // css selector of the form to submit
-	Click  string      `json:"click,omitempty" yaml:"click"`   // css selector of link/button to activate
+	Goto   string    `json:"goto,omitempty" yaml:"goto"`     // relative or absolute URL to open
+	Fill   *FillStep `json:"fill,omitempty" yaml:"fill"`     // fill a form field
+	Submit string    `json:"submit,omitempty" yaml:"submit"` // css selector of the form to submit
+	Click  string    `json:"click,omitempty" yaml:"click"`   // css selector of link/button to activate
+	// ClickText activates the link or button with these words on it, matched
+	// like FillStep.Label.
+	ClickText string `json:"click_text,omitempty" yaml:"click_text"`
+
 	Expect *ExpectStep `json:"expect,omitempty" yaml:"expect"` // assert on the last response
 	Think  Duration    `json:"think,omitempty" yaml:"think"`   // pause like a human
 }
