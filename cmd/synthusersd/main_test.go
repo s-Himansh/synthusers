@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -98,6 +99,27 @@ func TestLoadConfigHosts(t *testing.T) {
 		}
 		if ok && err == nil && len(cfg.Server.Hosts) != 2 {
 			t.Errorf("hosts = %v", cfg.Server.Hosts)
+		}
+	}
+}
+
+func TestLoadConfigUnknownSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	for yaml, want := range map[string][]string{
+		"js:\n  enabled: true\n  sample_defualt: 3\nalertz: {slack_url: hush}\n":                                                            {"line 3: sample_defualt", "line 4: alertz"},
+		"targets:\n  - id: a\n    start_url: https://a.test/\n    journeys:\n      - name: j\n        steps:\n          - clik_text: Buy\n": {"line 7: clik_text"},
+		"js: {enabled: true}\n": nil,
+		"":                      nil,
+	} {
+		if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := loadConfig(path, nil)
+		if err != nil {
+			t.Fatalf("%q must still load: %v", yaml, err)
+		}
+		if !slices.Equal(cfg.unknown, want) {
+			t.Errorf("%q: unknown = %q, want %q", yaml, cfg.unknown, want)
 		}
 	}
 }
