@@ -15,8 +15,9 @@ import (
 // database exchange live events through LISTEN/NOTIFY, and an instance
 // never receives its own broadcast twice (local copy + bridge echo).
 func TestLiveBridgeCrossInstance(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	const port = 55434
+	const port = 25434
 	pg := embeddedpostgres.NewDatabase(
 		embeddedpostgres.DefaultConfig().
 			Version(embeddedpostgres.V17).

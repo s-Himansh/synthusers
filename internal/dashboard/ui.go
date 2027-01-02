@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,6 +41,9 @@ func Handler(e *synthusers.Engine) http.Handler {
 		targets, err := e.Targets()
 		if err == nil {
 			sort.Slice(targets, func(i, j int) bool { return targets[i].ID < targets[j].ID })
+			for i := range targets {
+				targets[i] = withoutSecrets(targets[i])
+			}
 		}
 		writeJSON(w, targets, err)
 	})
@@ -210,7 +215,33 @@ func Handler(e *synthusers.Engine) http.Handler {
 		w.Write(indexHTML)
 	})
 
-	return logRequests(mux)
+	// There is no login, so a page on another website open in the same browser
+	// must not be able to change anything.
+	guard := http.NewCrossOriginProtection()
+	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpError(w, http.StatusForbidden, "request from another website refused")
+	}))
+	return logRequests(guard.Handler(mux))
+}
+
+// withoutSecrets blanks header values and the values journeys type into
+// forms. It copies what it blanks: stores may share t's maps and slices.
+func withoutSecrets(t synthusers.Target) synthusers.Target {
+	t.Headers = maps.Clone(t.Headers)
+	for name := range t.Headers {
+		t.Headers[name] = ""
+	}
+	t.Journeys = slices.Clone(t.Journeys)
+	for i := range t.Journeys {
+		steps := slices.Clone(t.Journeys[i].Steps)
+		for k, s := range steps {
+			if s.Fill != nil {
+				steps[k].Fill = &synthusers.FillStep{Selector: s.Fill.Selector}
+			}
+		}
+		t.Journeys[i].Steps = steps
+	}
+	return t
 }
 
 func writeJSON(w http.ResponseWriter, v any, err error) {

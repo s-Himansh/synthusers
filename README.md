@@ -109,7 +109,10 @@ For journeys, schedules or Postgres, use a config file:
 ## The dashboard
 
 Local only by default: it has **no login**, and anyone who can reach it can
-add or remove sites. Put an authenticating proxy in front before exposing it.
+add or remove sites. Put an authenticating proxy in front before exposing it,
+and have the proxy keep the original `Host` header. Changes sent by other
+websites are refused, and the API never returns header values or the values
+journeys type into forms.
 
 - **Overview**: key numbers with small charts, live visits, the issues that
   need attention, and what Chrome is doing. Each live visit is a route of
