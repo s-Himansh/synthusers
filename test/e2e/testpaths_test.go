@@ -38,7 +38,7 @@ func newPathAPI(t *testing.T, runner synthusers.Runner) (pathAPI, string) {
 	t.Cleanup(stop)
 	eng := synthusers.New(synthusers.Config{DisableDelays: true, RateLimit: 1000}, synthusers.NewMemoryStore())
 	eng.SetRunner("journey", runner)
-	a := pathAPI{t, eng, dashboard.Handler(eng)}
+	a := pathAPI{t, eng, dashboard.Handler(eng, "example.com")}
 	a.addSite(base)
 	return a, base
 }

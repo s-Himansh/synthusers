@@ -43,7 +43,8 @@ import (
 // Config is the YAML schema of the daemon.
 type Config struct {
 	Server struct {
-		Addr string `yaml:"addr"`
+		Addr  string   `yaml:"addr"`
+		Hosts []string `yaml:"hosts"` // names the dashboard may be opened under, besides localhost
 	} `yaml:"server"`
 
 	Store struct {
@@ -124,6 +125,11 @@ func loadConfig(path string, urls []string) (*Config, error) {
 	for name, dst := range map[string]*string{"SYNTHUSERS_SLACK_URL": &cfg.Alerts.SlackURL, "SYNTHUSERS_DISCORD_URL": &cfg.Alerts.DiscordURL} {
 		if v := os.Getenv(name); v != "" {
 			*dst = v
+		}
+	}
+	for _, h := range cfg.Server.Hosts {
+		if h == "" || strings.ContainsAny(h, ":/* ") {
+			return nil, fmt.Errorf("server.hosts: %q is not a host name; use one like dash.example.com, without https:// or a port", h)
 		}
 	}
 	// Never apply configured credentials to a dashboard-added site.
@@ -327,7 +333,7 @@ func run(configPath string, urls []string) error {
 	}
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           dashboard.Handler(eng),
+		Handler:           dashboard.Handler(eng, cfg.Server.Hosts...),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

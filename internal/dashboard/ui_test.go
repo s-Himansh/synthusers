@@ -275,7 +275,7 @@ func TestTargetsHideSecrets(t *testing.T) {
 }
 
 func TestOtherWebsitesCannotChangeAnything(t *testing.T) {
-	h := Handler(testEngine(t))
+	h := Handler(testEngine(t), "dash.test")
 	for _, c := range []struct {
 		name    string
 		headers map[string]string
@@ -298,6 +298,42 @@ func TestOtherWebsitesCannotChangeAnything(t *testing.T) {
 		}
 		if c.want == http.StatusForbidden && !strings.Contains(rec.Body.String(), `"error"`) {
 			t.Errorf("%s: no JSON error in %q", c.name, rec.Body)
+		}
+	}
+}
+
+// DNS rebinding: a website points its own name at this machine, so the browser
+// treats the dashboard as part of that website.
+func TestUnknownHostsRefused(t *testing.T) {
+	h := Handler(testEngine(t), "dash.test")
+	for host, want := range map[string]int{
+		"localhost:8080":           http.StatusOK,
+		"LOCALHOST":                http.StatusOK,
+		"127.0.0.1:8080":           http.StatusOK,
+		"192.168.1.20:8080":        http.StatusOK,
+		"[::1]:8080":               http.StatusOK,
+		"[::1]":                    http.StatusOK,
+		"dash.test":                http.StatusOK,
+		"Dash.test:8443":           http.StatusOK,
+		"evil.test:8080":           http.StatusForbidden,
+		"localhost.evil.test":      http.StatusForbidden,
+		"127.0.0.1.evil.test:8080": http.StatusForbidden,
+		"sub.dash.test":            http.StatusForbidden,
+		"dash.test.evil.test":      http.StatusForbidden,
+		"":                         http.StatusForbidden,
+	} {
+		for _, path := range []string{"/", "/api/targets", "/healthz"} {
+			req := httptest.NewRequest("GET", path, nil)
+			req.Host = host
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			want := want
+			if path == "/healthz" {
+				want = http.StatusOK // says nothing worth hiding, and monitors use any name
+			}
+			if rec.Code != want {
+				t.Errorf("%s with host %q: status %d, want %d", path, host, rec.Code, want)
+			}
 		}
 	}
 }

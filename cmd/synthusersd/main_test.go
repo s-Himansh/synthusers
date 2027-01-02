@@ -79,3 +79,25 @@ autoflow:
 		t.Fatal("expected AutoFlow paths, test credentials, and discovery-only default")
 	}
 }
+
+func TestLoadConfigHosts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	for hosts, ok := range map[string]bool{
+		"[dash.example.com, dash]":   true,
+		"[https://dash.example.com]": false,
+		"[dash.example.com:8443]":    false,
+		"[\"*.example.com\"]":        false,
+		"[\"\"]":                     false,
+	} {
+		if err := os.WriteFile(path, []byte("server: {hosts: "+hosts+"}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := loadConfig(path, nil)
+		if (err == nil) != ok {
+			t.Errorf("hosts %s: err = %v, want ok = %v", hosts, err, ok)
+		}
+		if ok && err == nil && len(cfg.Server.Hosts) != 2 {
+			t.Errorf("hosts = %v", cfg.Server.Hosts)
+		}
+	}
+}

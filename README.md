@@ -111,8 +111,10 @@ For journeys, schedules or Postgres, use a config file:
 
 Local only by default: it has **no login**, and anyone who can reach it can
 add or remove sites. Put an authenticating proxy in front before exposing it,
-and have the proxy keep the original `Host` header. Changes sent by other
-websites are refused. The API never returns header values, what journeys from
+and have the proxy keep the original `Host` header. To open it under your own
+name, list that name in `server.hosts`; only `localhost` and IP addresses work
+without it, so that other websites can't reach it through your browser. Changes
+sent by other websites are refused. The API never returns header values, what journeys from
 the config type into forms, or what test paths type into hidden fields.
 
 - **Overview**: key numbers with small charts, live visits, the issues that
