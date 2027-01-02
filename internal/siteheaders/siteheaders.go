@@ -6,16 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
-	"golang.org/x/net/http/httpguts"
 
 	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/internal/site"
 )
 
 // Send makes the tab send t.Headers to t's own site until tab is cancelled.
@@ -45,9 +43,13 @@ func Send(tab context.Context, t *synthusers.Target) error {
 		}
 		headers.Del("Cookie")
 	}
-	patterns, err := sitePatterns(t.StartURL)
+	origins, err := site.Origins(t.StartURL)
 	if err != nil {
 		return err
+	}
+	var patterns []*fetch.RequestPattern
+	for _, origin := range origins {
+		patterns = append(patterns, &fetch.RequestPattern{URLPattern: origin + "/*"})
 	}
 
 	err = chromedp.Listen(tab, func(ev any) {
@@ -67,32 +69,6 @@ func Send(tab context.Context, t *synthusers.Target) error {
 		_, err := cdp.Call(ctx, tab, fetch.Enable, fetch.EnableParams{Patterns: patterns})
 		return err
 	}))
-}
-
-// sitePatterns matches the start URL's host, with and without "www." because
-// sites redirect between the two. An http site may move to https, never back:
-// that would send the headers unencrypted.
-func sitePatterns(startURL string) ([]*fetch.RequestPattern, error) {
-	u, err := url.Parse(synthusers.NormalizeURLKey(startURL))
-	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("invalid start_url %q", startURL)
-	}
-	host, err := httpguts.PunycodeHostPort(u.Host)
-	if err != nil {
-		return nil, fmt.Errorf("invalid start_url %q: %w", startURL, err)
-	}
-	host = strings.TrimPrefix(host, "www.")
-	schemes := []string{"https"}
-	if u.Scheme == "http" {
-		schemes = append(schemes, "http")
-	}
-	var out []*fetch.RequestPattern
-	for _, scheme := range schemes {
-		for _, h := range []string{host, "www." + host} {
-			out = append(out, &fetch.RequestPattern{URLPattern: scheme + "://" + h + "/*"})
-		}
-	}
-	return out, nil
 }
 
 // resume lets a paused request continue with the headers added.

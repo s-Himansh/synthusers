@@ -7,9 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/s-Himansh/synthusers/internal/site"
 )
 
 // fetcherFor builds the per-run fetch surface: the shared rate-limited
@@ -151,7 +154,14 @@ func (e *Engine) doFetch(ctx context.Context, client *http.Client, t *Target, pe
 	if allow != nil && !allow(req.URL) {
 		return nil, ErrURLFiltered
 	}
-	setPersonaHeaders(req, persona, t)
+	origins, _ := site.Origins(t.StartURL) // without a start URL, no site gets the headers
+	onSite := func(u *url.URL) bool { return slices.Contains(origins, site.OriginOf(u)) }
+	setPersonaHeaders(req, persona)
+	if onSite(req.URL) {
+		for k, v := range t.Headers {
+			req.Header.Set(k, v)
+		}
+	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -167,6 +177,20 @@ func (e *Engine) doFetch(ctx context.Context, client *http.Client, t *Target, pe
 		if len(via) > 10 {
 			return errors.New("stopped after 10 redirects")
 		}
+		// Go copies the first request's headers to every hop, and drops only
+		// some of them, such as Authorization, when the host changes.
+		if onSite(r.URL) {
+			for k, v := range t.Headers {
+				if r.Header.Get(k) == "" || !onSite(via[len(via)-1].URL) {
+					r.Header.Set(k, v)
+				}
+			}
+			return nil
+		}
+		for k := range t.Headers {
+			r.Header.Del(k)
+		}
+		setPersonaHeaders(r, persona)
 		return nil
 	}
 
@@ -195,7 +219,7 @@ func (e *Engine) doFetch(ctx context.Context, client *http.Client, t *Target, pe
 	return page, nil
 }
 
-func setPersonaHeaders(req *http.Request, persona Persona, t *Target) {
+func setPersonaHeaders(req *http.Request, persona Persona) {
 	if persona.UserAgent != "" {
 		req.Header.Set("User-Agent", persona.UserAgent)
 	}
@@ -204,9 +228,6 @@ func setPersonaHeaders(req *http.Request, persona Persona, t *Target) {
 	}
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
 	for k, v := range persona.Headers {
-		req.Header.Set(k, v)
-	}
-	for k, v := range t.Headers {
 		req.Header.Set(k, v)
 	}
 }
