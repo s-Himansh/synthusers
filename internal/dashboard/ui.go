@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"sort"
@@ -27,8 +28,9 @@ var indexHTML []byte
 //go:embed static/fonts
 var staticFS embed.FS
 
-// Handler builds the dashboard HTTP handler for one engine.
-func Handler(e *synthusers.Engine) http.Handler {
+// Handler builds the dashboard HTTP handler for one engine. hosts are the names
+// it may be opened under, besides localhost and IP addresses.
+func Handler(e *synthusers.Engine, hosts ...string) http.Handler {
 	mux := http.NewServeMux()
 	s := e.Store()
 
@@ -223,7 +225,25 @@ func Handler(e *synthusers.Engine) http.Handler {
 	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusForbidden, "request from another website refused")
 	}))
-	return logRequests(guard.Handler(mux))
+	return logRequests(knownHosts(hosts, guard.Handler(mux)))
+}
+
+// knownHosts refuses requests made under a name that isn't ours. Otherwise a
+// website could point its own name at this machine (DNS rebinding), and the
+// browser would let its pages read and change everything here. That needs a
+// name, so IP addresses are safe.
+func knownHosts(hosts []string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := (&url.URL{Host: r.Host}).Hostname()
+		_, err := netip.ParseAddr(host)
+		known := err == nil || strings.EqualFold(host, "localhost") ||
+			slices.ContainsFunc(hosts, func(h string) bool { return strings.EqualFold(h, host) })
+		if !known && r.URL.Path != "/healthz" { // monitors may use any name
+			httpError(w, http.StatusForbidden, fmt.Sprintf("the dashboard does not answer to %q; if that is its address, add it to server.hosts in the config", host))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // withoutSecrets blanks header values and the values journeys type into

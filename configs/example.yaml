@@ -7,6 +7,7 @@
 
 server:
   addr: 127.0.0.1:8080         # dashboard (UI + JSON API); no login, so keep it local
+  # hosts: [dash.example.com]  # needed to open it under your own name, e.g. behind a proxy
 
 store:
   backend: memory              # memory | postgres
