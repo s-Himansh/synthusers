@@ -99,10 +99,11 @@ make build
 open http://localhost:8080
 ```
 
-The dashboard fills with real findings within a minute: broken images and
-scripts (incl. one referenced from CSS), dead links, an HTTP 500, a soft
+The dashboard fills with real findings in about two minutes: broken images
+and scripts (incl. one referenced from CSS), dead links, an HTTP 500, a soft
 404, mixed content on the HTTPS site, a slow endpoint, a 10-day TLS
-certificate, and a failing login journey.
+certificate, and a failing login journey. Visitors pause between pages like
+people do, and a visit reports its findings once it has finished browsing.
 
 For journeys, schedules or Postgres, use a config file:
 `cp configs/example.yaml configs/local.yaml`, edit `targets:`, then `make run`.
