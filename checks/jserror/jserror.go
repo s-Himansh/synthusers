@@ -29,6 +29,7 @@ import (
 	"github.com/chromedp/chromedp/remote"
 
 	"github.com/s-Himansh/synthusers"
+	"github.com/s-Himansh/synthusers/internal/siteheaders"
 )
 
 // Options configure the browser backend.
@@ -216,15 +217,18 @@ func (c *Checker) CheckURL(ctx context.Context, t *synthusers.Target, pageURL st
 		}
 	}()
 
-	err := chromedp.Do(tctx,
-		setUserAgent(persona.UserAgent),
-		enableDomain(logEnable, cdp.Empty{}),
-		enableDomain(networkEnable, network.EnableParams{}),
-		// Per-tab: other targets sharing this browser keep TLS verification.
-		enableDomain(security.SetIgnoreCertificateErrors, security.SetIgnoreCertificateErrorsParams{Ignore: t.InsecureSkipVerify}),
-		chromedp.Navigate(pageURL),
-		chromedp.Sleep(c.opts.Grace), // grace window for async errors
-	)
+	err := siteheaders.Send(tctx, t)
+	if err == nil {
+		err = chromedp.Do(tctx,
+			setUserAgent(persona.UserAgent),
+			enableDomain(logEnable, cdp.Empty{}),
+			enableDomain(networkEnable, network.EnableParams{}),
+			// Per-tab: other targets sharing this browser keep TLS verification.
+			enableDomain(security.SetIgnoreCertificateErrors, security.SetIgnoreCertificateErrorsParams{Ignore: t.InsecureSkipVerify}),
+			chromedp.Navigate(pageURL),
+			chromedp.Sleep(c.opts.Grace), // grace window for async errors
+		)
+	}
 	stopMsgs()
 	<-drained // out and msgErr are safe to read after this
 	if err != nil {
