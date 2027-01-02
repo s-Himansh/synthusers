@@ -220,8 +220,9 @@ type Target struct {
 	// capped at the number of personas). They share the site's rate limit.
 	Visitors int `json:"visitors,omitempty" yaml:"visitors"`
 
-	// Headers are sent with every request of this target (auth tokens,
-	// spam filters' allowlisting, etc).
+	// Headers are sent with every request to this target's own site (auth
+	// tokens, spam filters' allowlisting, etc): StartURL's host, with or
+	// without "www.", and never from https to plain http.
 	Headers map[string]string `json:"headers,omitempty" yaml:"headers"`
 
 	// InsecureSkipVerify accepts the site's TLS certificates as-is (demo
